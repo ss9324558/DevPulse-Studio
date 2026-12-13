@@ -1,0 +1,16 @@
+# Environment variables (NEVER commit real keys)
+.env
+.env.local
+.env.*.local
+server/.env
+client/.env
+
+# Dependencies & Build Outputs
+node_modules/
+client/dist/
+server/dist/
+coverage/
+
+# OS & Editor files
+.DS_Store
+.vscode/
