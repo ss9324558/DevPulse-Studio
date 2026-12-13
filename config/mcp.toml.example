@@ -1,0 +1,14 @@
+# Copy the relevant server block into your supported Codex MCP configuration
+# after installing the official server. This example is inactive by design.
+
+# [mcp_servers.codegraph]
+# command = "<official-codegraph-command>"
+# args = ["--root", "."]
+
+# [mcp_servers.git]
+# command = "<official-git-mcp-command>"
+# args = ["--root", "."]
+
+# [mcp_servers.docs]
+# command = "<official-docs-mcp-command>"
+# args = ["--root", "."]

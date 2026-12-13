@@ -27,7 +27,7 @@
 /
 ├── AGENT.md                  # Agent instructions, coding rules, and workflow
 ├── DESIGN.md                 # System architecture, API contracts, and UI specs
-├── CODEX_EVIDENCE.md         # Build log, reasoning discipline, and ADR evidence
+├── codex_evidence.md         # Build log, reasoning discipline, and ADR evidence
 ├── .env.example              # Environment variable template (never commit .env)
 ├── client/
 │   ├── src/
@@ -67,7 +67,7 @@
 1. **Context First:** Inspect `AGENT.md` and `DESIGN.md` before creating new routes, modules, or shared state.
 2. **Contract Alignment:** Keep request/response payloads strictly aligned with the schemas in `DESIGN.md`. Update `DESIGN.md` if a contract changes.
 3. **Incremental Verification:** After implementing a route or module, run `npm test` and verify both live-schema validation and `USE_MOCK_AI=true` behavior.
-4. **Evidence Tracking:** Log significant milestones, reasoning choices, and test results in `CODEX_EVIDENCE.md`.
+4. **Evidence Tracking:** Log significant milestones, reasoning choices, and observed test results in `codex_evidence.md`. Never claim a command, integration, or phase passed until it has actually run. Record skipped checks and limitations explicitly, and never place credentials or full logs in the evidence file.
 
 ---
 
@@ -88,3 +88,8 @@
 5. **Lifecycle & Testing Discipline:**
    - Write Vitest tests for every backend route (valid input, malformed input, mock mode, and rate-limit/error paths).
    - Keep components modular and avoid duplicating fetch/clipboard/demo logic across modules.
+
+6. **Codex and MCP Discipline:**
+   - Treat repository-local configuration templates as documentation and do not alter the user's global Codex configuration.
+   - Enable only explicitly selected official MCP servers and document their package, permissions, and smoke-test result.
+   - Do not invent or claim a codegraph integration when the server package is unavailable.
