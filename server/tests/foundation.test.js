@@ -5,15 +5,36 @@ import { request } from './http.js'
 
 describe('backend foundation', () => {
   it('applies safe defaults and rejects invalid configuration', () => {
-    expect(readConfig({})).toMatchObject({ port: 5000, mockMode: true, provider: 'gemini', rateLimitMax: 30 })
-    for (const env of [{ PORT: 'bad' }, { RATE_LIMIT_MAX: '0' }, { RATE_LIMIT_WINDOW_MS: 'Infinity' }, { USE_MOCK_AI: 'yes' }, { AI_PROVIDER: 'other' }, { CLIENT_ORIGIN: 'https://user:pass@example.com' }]) {
+    expect(readConfig({})).toMatchObject({
+      port: 5000,
+      mockMode: true,
+      provider: 'gemini',
+      rateLimitMax: 30,
+    })
+    for (const env of [
+      { PORT: 'bad' },
+      { RATE_LIMIT_MAX: '0' },
+      { RATE_LIMIT_WINDOW_MS: 'Infinity' },
+      { USE_MOCK_AI: 'yes' },
+      { AI_PROVIDER: 'other' },
+      { CLIENT_ORIGIN: 'https://user:pass@example.com' },
+    ]) {
       expect(() => readConfig(env)).toThrow()
     }
   })
 
   it('supports legacy environment aliases and gives canonical names precedence', () => {
-    expect(readConfig({ CLIENT_URL: 'http://localhost:3000', RATE_LIMIT_MAX_REQUESTS: '50' })).toMatchObject({ clientOrigin: 'http://localhost:3000', rateLimitMax: 50 })
-    expect(readConfig({ CLIENT_URL: 'http://localhost:3000', CLIENT_ORIGIN: 'http://localhost:5173', RATE_LIMIT_MAX_REQUESTS: '50', RATE_LIMIT_MAX: '20' })).toMatchObject({ clientOrigin: 'http://localhost:5173', rateLimitMax: 20 })
+    expect(
+      readConfig({ CLIENT_URL: 'http://localhost:3000', RATE_LIMIT_MAX_REQUESTS: '50' }),
+    ).toMatchObject({ clientOrigin: 'http://localhost:3000', rateLimitMax: 50 })
+    expect(
+      readConfig({
+        CLIENT_URL: 'http://localhost:3000',
+        CLIENT_ORIGIN: 'http://localhost:5173',
+        RATE_LIMIT_MAX_REQUESTS: '50',
+        RATE_LIMIT_MAX: '20',
+      }),
+    ).toMatchObject({ clientOrigin: 'http://localhost:5173', rateLimitMax: 20 })
   })
 
   it('returns a JSON envelope and retry headers for rate limits', async () => {
@@ -43,9 +64,15 @@ describe('backend foundation', () => {
 
   it('accepts preflight for BYOK headers without consuming quota', async () => {
     const app = createApp({ env: { RATE_LIMIT_MAX: '1' } })
-    const preflight = await request(app, { method: 'OPTIONS', path: '/api/analyze', headers: {
-      Origin: 'http://localhost:5173', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-user-api-key,x-ai-provider',
-    } })
+    const preflight = await request(app, {
+      method: 'OPTIONS',
+      path: '/api/analyze',
+      headers: {
+        Origin: 'http://localhost:5173',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'x-user-api-key,x-ai-provider',
+      },
+    })
     expect(preflight.status).toBe(204)
     expect(preflight.headers.get('access-control-allow-headers')).toContain('x-user-api-key')
     expect((await request(app)).status).toBe(200)
@@ -56,7 +83,11 @@ describe('backend foundation', () => {
     const malformed = await request(app, { method: 'POST', path: '/api/analyze', raw: '{broken' })
     expect(malformed.status).toBe(400)
     expect(malformed.body.error.code).toBe('INVALID_INPUT')
-    const huge = await request(app, { method: 'POST', path: '/api/analyze', body: { primaryInput: 'x'.repeat(103_000) } })
+    const huge = await request(app, {
+      method: 'POST',
+      path: '/api/analyze',
+      body: { primaryInput: 'x'.repeat(103_000) },
+    })
     expect(huge.status).toBe(413)
     expect(huge.body.error.code).toBe('INVALID_INPUT')
   })

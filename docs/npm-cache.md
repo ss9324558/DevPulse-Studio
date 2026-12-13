@@ -28,4 +28,6 @@ Vitest was updated to cached version 4.1.10 and express-rate-limit to cached ver
 
 `npm cache verify` verified 418 content entries totaling 40,219,575 bytes. A clean offline installation added 195 packages. Cache contents are local artifacts. A fresh checkout still needs registry access or a separately populated cache to install dependencies.
 
+The subsequent feature build added cached jsdom and Testing Library packages for client interaction tests. Its clean installation added 244 packages and cache verification found 517 content entries totaling 46,628,226 bytes. Mermaid.js and Faker archives were absent, so the application uses documented local substitutes instead of adding dependencies that cannot install offline.
+
 The official [npm cache documentation](https://docs.npmjs.com/cli/v11/commands/npm-cache/) describes cache verification and integrity checks.

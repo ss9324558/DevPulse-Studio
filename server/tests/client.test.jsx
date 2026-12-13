@@ -1,0 +1,174 @@
+// @vitest-environment jsdom
+import React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import App from '../../client/src/App.jsx'
+import { MermaidBlock } from '../../client/src/components/MermaidBlock.jsx'
+import { health, analyze, api } from '../../client/src/api.js'
+vi.mock('../../client/src/api.js', () => ({
+  API_BASE: 'http://localhost:5000',
+  api: vi.fn(),
+  health: vi.fn(),
+  analyze: vi.fn(),
+}))
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.resetAllMocks()
+  vi.unstubAllGlobals()
+  sessionStorage.clear()
+})
+const click = (name) => fireEvent.click(screen.getByRole('button', { name, exact: true }))
+const result = {
+  success: true,
+  mocked: true,
+  module: 'code-auditor',
+  summary: 'Review complete',
+  score: 70,
+  sections: [{ title: 'Security', severity: 'info', content: 'Review your boundaries' }],
+}
+
+describe('developer workspace UI', () => {
+  it('shows real health state and preserves drafts across navigation', async () => {
+    health.mockResolvedValue({ mockMode: false })
+    render(<App />)
+    await screen.findAllByText('Live mode')
+    fireEvent.change(screen.getByLabelText('Code or diff *'), { target: { value: 'my draft' } })
+    click('Log Analyzer')
+    click('Code Auditor')
+    expect(screen.getByLabelText('Code or diff *').value).toBe('my draft')
+  })
+  it('reports offline state and retries health', async () => {
+    health.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ mockMode: true })
+    render(<App />)
+    await screen.findByText(/The API is unavailable/)
+    click('Retry connection')
+    await screen.findAllByText('Mock mode')
+  })
+  it('handles an analysis and blocks stale completion after editing', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    let finish
+    analyze.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    render(<App />)
+    click('Load sample data')
+    click('Analyze input →')
+    await screen.findByText('Analyzing input…')
+    fireEvent.change(screen.getByLabelText('Code or diff *'), { target: { value: 'newer draft' } })
+    finish(result)
+    await waitFor(() => expect(screen.queryByText('Review complete')).toBeNull())
+    analyze.mockResolvedValue(result)
+    click('Analyze input →')
+    await screen.findByText('Review complete')
+  })
+  it('transfers a proposed fix and preserves existing target edits', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    analyze.mockResolvedValue({
+      ...result,
+      module: 'log-analyzer',
+      suggestedAction: {
+        label: 'Verify fix security',
+        targetModule: 'code-auditor',
+        payload: 'proposed patch',
+      },
+    })
+    render(<App />)
+    fireEvent.change(screen.getByLabelText('Code or diff *'), {
+      target: { value: 'existing code' },
+    })
+    click('Log Analyzer')
+    click('Load sample data')
+    click('Analyze input →')
+    await screen.findByText('Review complete')
+    click('Verify fix security')
+    expect(screen.getByLabelText('Code or diff *').value).toBe('existing code')
+    click('Replace with transferred input')
+    expect(screen.getByLabelText('Code or diff *').value).toBe('proposed patch')
+  })
+  it('stores BYOK only in session storage and masks the field', () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('Open provider settings')
+    const input = screen.getByLabelText('Session API key')
+    expect(input.type).toBe('password')
+    fireEvent.change(input, { target: { value: 'demo-session-value' } })
+    click('Save session')
+    expect(sessionStorage.getItem('devpulse.key')).toBe('demo-session-value')
+    expect(localStorage.getItem('devpulse.key')).toBeNull()
+  })
+  it('hands selected sample repository files to the auditor without network access', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('README Generator')
+    click('Load sample data')
+    fireEvent.click(screen.getByLabelText('client/src/App.jsx'))
+    click('Audit selected files')
+    await waitFor(() =>
+      expect(screen.getByLabelText('Code or diff *').value).toContain(
+        'export default function App',
+      ),
+    )
+    expect(api).not.toHaveBeenCalled()
+  })
+  it('requires both resume inputs and displays a request error', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    analyze.mockRejectedValue(new Error('Rate limit reached'))
+    render(<App />)
+    click('Resume Matcher')
+    expect(screen.getByRole('button', { name: 'Analyze input →' }).disabled).toBe(true)
+    click('Load sample data')
+    click('Analyze input →')
+    await screen.findByRole('alert')
+    expect(screen.getByRole('alert').textContent).toContain('Rate limit reached')
+  })
+  it('registers a mock endpoint and preserves it across navigation', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    api.mockResolvedValue({
+      success: true,
+      endpointId: 'demo-id',
+      url: '/api/mock/live/demo-id',
+      expiresAt: new Date(Date.now() + 1000).toISOString(),
+    })
+    render(<App />)
+    click('API Mocker')
+    click('Register endpoint')
+    await screen.findByText('http://localhost:5000/api/mock/live/demo-id')
+    click('Code Auditor')
+    click('API Mocker')
+    expect(screen.getByText('http://localhost:5000/api/mock/live/demo-id')).toBeTruthy()
+    click('Delete endpoint')
+    await waitFor(() =>
+      expect(screen.queryByText('http://localhost:5000/api/mock/live/demo-id')).toBeNull(),
+    )
+  })
+  it('copies a complete report and invokes browser printing', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    analyze.mockResolvedValue(result)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {})
+    render(<App />)
+    click('Load sample data')
+    click('Analyze input →')
+    await screen.findByText('Review complete')
+    click('Copy report')
+    await screen.findByText('Copied')
+    expect(writeText.mock.calls[0][0]).toContain('Review your boundaries')
+    click('Print / PDF')
+    expect(print).toHaveBeenCalledTimes(1)
+  })
+  it('renders generated architecture and isolates invalid diagram source', () => {
+    const { rerender } = render(
+      <MermaidBlock source={'flowchart LR\nA["Client"]\nB["Server"]\nA --> B'} />,
+    )
+    expect(screen.getByRole('img', { name: 'Repository architecture preview' })).toBeTruthy()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    rerender(<MermaidBlock source="broken source" />)
+    expect(screen.getByText(/This preview supports/)).toBeTruthy()
+    log.mockRestore()
+  })
+})

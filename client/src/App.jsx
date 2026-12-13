@@ -1,93 +1,112 @@
-import { useEffect, useMemo, useState } from 'react'
-import { analyze, health } from './api.js'
+import React, { useEffect, useState } from 'react'
+import { modules } from '../../shared/samples.js'
+import { health } from './api.js'
+import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext.jsx'
+import { AnalysisPanel } from './modules/AnalysisPanel.jsx'
+import { ApiMocker } from './modules/ApiMocker.jsx'
+import { SettingsModal } from './components/SettingsModal.jsx'
 
-const MODULES = {
-  'code-auditor': {
-    label: 'Code Auditor',
-    description: 'Spot security risks and logic hazards before they reach a pull request.',
-    sample: 'function getUser(req) { return db.users.find({ id: req.query.id }) }',
-    placeholder: 'Paste a function, diff, or review excerpt…',
-  },
-  'log-analyzer': {
-    label: 'Log Analyzer',
-    description: 'Turn a stack trace into a likely cause and a safe debugging sequence.',
-    sample: 'Error: connect ETIMEDOUT api.internal\n    at fetchData (src/client.js:42:11)',
-    placeholder: 'Paste a stack trace or incident log…',
-  },
-}
-
-function Result({ result }) {
-  if (!result) return <div className="empty-result">Your structured findings will appear here.</div>
-  return <div className="result-content">
-    <div className="score-row"><span>Confidence score</span><strong>{result.score}/100</strong></div>
-    <p className="summary">{result.summary}</p>
-    {result.sections.map((section) => <article className={`finding ${section.severity}`} key={section.title}>
-      <div className="finding-heading"><h3>{section.title}</h3><span>{section.severity}</span></div>
-      <p>{section.content}</p>
-    </article>)}
-  </div>
-}
-
-export default function App() {
-  const [activeModule, setActiveModule] = useState('code-auditor')
-  const [input, setInput] = useState('')
-  const [result, setResult] = useState(null)
-  const [status, setStatus] = useState('idle')
-  const [error, setError] = useState('')
+function Dashboard() {
+  const { state, dispatch } = useWorkspace()
   const [apiStatus, setApiStatus] = useState('checking')
-  const module = useMemo(() => MODULES[activeModule], [activeModule])
-
+  const [settings, setSettings] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    setInput('')
-    setResult(null)
-    setError('')
-  }, [activeModule])
-
-  useEffect(() => {
-    health().then((data) => setApiStatus(data.mockMode ? 'mock' : 'live')).catch(() => setApiStatus('offline'))
-  }, [])
-
-  function loadSample() {
-    setInput(module.sample)
-    setError('')
-  }
-
-  async function submit(event) {
-    event.preventDefault()
-    setStatus('loading')
-    setError('')
-    try {
-      setResult(await analyze({ module: activeModule, primaryInput: input }))
-      setStatus('success')
-    } catch (requestError) {
-      setResult(null)
-      setError(requestError.message)
-      setStatus('error')
+    let active = true
+    setApiStatus('checking')
+    health()
+      .then((data) => {
+        if (active) setApiStatus(data.mockMode ? 'mock' : 'live')
+      })
+      .catch(() => {
+        if (active) setApiStatus('offline')
+      })
+    return () => {
+      active = false
     }
-  }
-
-  return <div className="app-shell">
-    <aside className="sidebar">
-      <div className="brand"><span className="brand-mark">D</span><div><strong>DevPulse</strong><small>Studio</small></div></div>
-      <p className="nav-label">Developer workspace</p>
-      {Object.entries(MODULES).map(([key, item]) => <button className={`nav-item ${activeModule === key ? 'active' : ''}`} key={key} onClick={() => setActiveModule(key)}>
-        <span className="nav-icon">{key === 'code-auditor' ? '</>' : '⌁'}</span>{item.label}
-      </button>)}
-      <div className="sidebar-footer"><span className={`status-dot ${apiStatus}`} /> API {apiStatus === 'mock' ? 'mock mode' : apiStatus}</div>
-    </aside>
-    <main className="main-content">
-      <header className="topbar"><div><p className="eyebrow">Developer operations / Phase 1</p><h1>{module.label}</h1></div><div className="mode-badge"><span className="status-dot mock" /> Mock AI enabled</div></header>
-      <section className="intro"><p>{module.description}</p><button className="secondary-button" onClick={loadSample}>Load sample data</button></section>
-      <div className="workspace-grid">
-        <form className="panel input-panel" onSubmit={submit}>
-          <div className="panel-heading"><div><span className="step">01</span><h2>Input</h2></div><span className="char-count">{input.length.toLocaleString()} / 30,000</span></div>
-          <textarea value={input} onChange={(event) => setInput(event.target.value)} placeholder={module.placeholder} maxLength={30000} />
-          {error && <p className="error-message">{error}</p>}
-          <button className="primary-button" disabled={status === 'loading' || !input.trim()}>{status === 'loading' ? 'Analyzing…' : 'Analyze input →'}</button>
-        </form>
-        <section className="panel result-panel"><div className="panel-heading"><div><span className="step">02</span><h2>Findings</h2></div>{result && <span className="success-label">Complete</span>}</div><Result result={result} /></section>
-      </div>
-      <footer className="page-footer">Built for developers · deterministic demo mode keeps local work reproducible</footer>
-    </main>
-  </div>
+  }, [attempt])
+  const title = modules[state.activeModule].label
+  const modeLabel = {
+    checking: 'Checking API',
+    offline: 'API offline',
+    mock: 'Mock mode',
+    live: 'Live mode',
+  }[apiStatus]
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#workspace">
+        Skip to workspace
+      </a>
+      <aside className="sidebar no-print">
+        <div className="brand">
+          <span className="brand-mark">D</span>
+          <div>
+            <strong>DevPulse</strong>
+            <small>Studio</small>
+          </div>
+        </div>
+        <p className="nav-label">Developer workspace</p>
+        <nav aria-label="Modules">
+          {Object.entries(modules).map(([key, module]) => (
+            <button
+              key={key}
+              className={`nav-item ${state.activeModule === key ? 'active' : ''}`}
+              aria-current={state.activeModule === key ? 'page' : undefined}
+              aria-label={module.label}
+              onClick={() => dispatch({ type: 'NAVIGATE', module: key })}
+            >
+              <span className="nav-icon" aria-hidden="true">
+                {module.icon}
+              </span>
+              <span className="nav-text">{module.label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-footer">
+          <button aria-label="Open provider settings" onClick={() => setSettings(true)}>
+            Settings
+          </button>
+          <p>
+            <span className={`status-dot ${apiStatus}`} />
+            {modeLabel}
+          </p>
+        </div>
+      </aside>
+      <main id="workspace" className="main-content">
+        <header className="topbar">
+          <div>
+            <p className="eyebrow">Developer workspace</p>
+            <h1>{title}</h1>
+          </div>
+          <div className="mode-badge" role="status">
+            <span className={`status-dot ${apiStatus}`} />
+            {modeLabel}
+          </div>
+        </header>
+        {apiStatus === 'offline' && (
+          <div className="notice no-print">
+            The API is unavailable. Your inputs are preserved.{' '}
+            <button onClick={() => setAttempt((value) => value + 1)}>Retry connection</button>
+          </div>
+        )}
+        <div hidden={state.activeModule !== 'api-mocker'}>
+          <ApiMocker />
+        </div>
+        {state.activeModule !== 'api-mocker' && (
+          <AnalysisPanel key={state.activeModule} module={state.activeModule} />
+        )}
+        <footer className="page-footer no-print">
+          DevPulse Studio · tools for code, incidents, documentation, careers and APIs
+        </footer>
+      </main>
+      {settings && <SettingsModal onClose={() => setSettings(false)} />}
+    </div>
+  )
+}
+export default function App() {
+  return (
+    <WorkspaceProvider>
+      <Dashboard />
+    </WorkspaceProvider>
+  )
 }

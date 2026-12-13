@@ -4,8 +4,15 @@ import rateLimit from 'express-rate-limit'
 import { analyze, validateAnalysis } from './services/aiService.js'
 import { readConfig } from './config.js'
 import { errorBody, errorHandler, errorResponse } from './middleware/errors.js'
+import { githubRouter } from './routes/github.js'
+import { mockRouter } from './routes/mock.js'
+import { createMockStore } from './services/mockStore.js'
 
-export function createApp({ env = process.env } = {}) {
+export function createApp({
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+  mockStore = createMockStore(),
+} = {}) {
   const app = express()
   const { mockMode, provider, clientOrigin, rateWindowMs, rateLimitMax } = readConfig(env)
 
@@ -16,30 +23,51 @@ export function createApp({ env = process.env } = {}) {
     }
     next()
   })
-  app.use('/api', cors({ origin: clientOrigin, methods: ['GET', 'POST', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'x-user-api-key', 'x-ai-provider'] }))
-  app.use('/api', rateLimit({
-    windowMs: rateWindowMs,
-    limit: rateLimitMax,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    message: errorBody('RATE_LIMITED', 'Too many requests, please try again later'),
-  }))
+  app.use(
+    '/api',
+    cors({
+      origin: clientOrigin,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'x-user-api-key', 'x-ai-provider'],
+      exposedHeaders: ['X-Mock-Hits', 'X-Mock-Latency-Ms'],
+    }),
+  )
+  app.use(
+    '/api',
+    rateLimit({
+      windowMs: rateWindowMs,
+      limit: rateLimitMax,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      message: errorBody('RATE_LIMITED', 'Too many requests, please try again later'),
+    }),
+  )
   app.use(express.json({ limit: '100kb' }))
+  app.use('/api/github', githubRouter({ fetchImpl, token: env.GITHUB_TOKEN }))
+  app.use('/api/mock', mockRouter(mockStore))
 
-  app.get('/api/health', (req, res) => res.json({
-    success: true,
-    status: 'ok',
-    mockMode,
-    provider,
-    uptimeSeconds: Math.round(process.uptime()),
-  }))
+  app.get('/api/health', (req, res) =>
+    res.json({
+      success: true,
+      status: 'ok',
+      mockMode,
+      provider,
+      uptimeSeconds: Math.round(process.uptime()),
+    }),
+  )
 
   app.post('/api/analyze', (req, res) => {
     const selectedProvider = req.get('x-ai-provider') || provider
     const validationError = validateAnalysis(req.body, selectedProvider)
     if (validationError) return errorResponse(res, 400, 'INVALID_INPUT', validationError)
     const result = analyze({ body: req.body, mockMode })
-    if (!result) return errorResponse(res, 503, 'UPSTREAM_ERROR', 'Live AI providers are not configured in this MVP')
+    if (!result)
+      return errorResponse(
+        res,
+        503,
+        'UPSTREAM_ERROR',
+        'Live AI providers are not configured in this MVP',
+      )
     return res.json(result)
   })
 

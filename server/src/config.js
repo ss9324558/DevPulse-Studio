@@ -13,8 +13,17 @@ export function readConfig(env = process.env) {
   if (!['gemini', 'groq'].includes(provider)) throw new Error('AI_PROVIDER must be gemini or groq')
   const clientOrigin = env.CLIENT_ORIGIN || env.CLIENT_URL || 'http://localhost:5173'
   let url
-  try { url = new URL(clientOrigin) } catch { throw new Error('CLIENT_ORIGIN must be an HTTP(S) origin') }
-  if (!['http:', 'https:'].includes(url.protocol) || url.origin !== clientOrigin || url.username || url.password) {
+  try {
+    url = new URL(clientOrigin)
+  } catch {
+    throw new Error('CLIENT_ORIGIN must be an HTTP(S) origin')
+  }
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.origin !== clientOrigin ||
+    url.username ||
+    url.password
+  ) {
     throw new Error('CLIENT_ORIGIN must be an HTTP(S) origin without a path or credentials')
   }
   return {

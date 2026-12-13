@@ -5,7 +5,9 @@
 ---
 
 ## 1. Project Overview
+
 **DevPulse Studio** is a unified React + Node.js developer and career productivity workspace combining five interactive utilities in one interface:
+
 1. **Smart PR & Code Security Auditor (`code-auditor` — Module 1):** Analyzes code snippets or GitHub PR diffs for security vulnerabilities, logic bugs, and refactoring improvements.
 2. **Interactive Log & Error Root-Cause Analyzer (`log-analyzer` — Module 2):** Parses server crash logs and stack traces into plain-English root causes, probable triggers, and terminal fix steps.
 3. **Automated README & Architecture Diagram Generator (`readme-gen` — Module 3):** Fetches public GitHub repository trees to generate a structured `README.md` and Mermaid.js architecture diagram.
@@ -15,14 +17,16 @@
 ---
 
 ## 2. Tech Stack
-- **Frontend (`/client`):** React 18 (Vite), Tailwind CSS, Lucide React (icons), Mermaid.js (diagrams)
-- **Backend (`/server`):** Node.js (ESM), Express, CORS, `dotenv`, `express-rate-limit`, `@faker-js/faker`
-- **AI Runtime:** Free-tier LLM API (Google Gemini or Groq) with a mandatory `USE_MOCK_AI=true` deterministic fallback mode
-- **Testing:** Vitest with Node HTTP request/response objects exercising the Express middleware in process. Optional TCP transport uses Node fetch. ESLint and Prettier remain planned.
+
+- **Frontend (`/client`):** React 18, Vite, plain CSS, a safe Markdown subset and SVG flowchart preview. Mermaid-compatible source is exported. Mermaid.js and Faker are unavailable offline.
+- **Backend (`/server`):** Node.js (ESM), Express, CORS, `dotenv`, `express-rate-limit`, native crypto-based sample data generators.
+- **AI Runtime:** Four deterministic mock analyzers. Gemini/Groq headers are validated, while unimplemented live adapters return structured 503 errors.
+- **Testing:** Vitest with Node HTTP request/response objects exercising the Express middleware in process. Optional TCP transport uses Node fetch. Prettier provides shared formatting. ESLint remains planned.
 
 ---
 
 ## 3. Repository & Folder Structure
+
 ```text
 /
 ├── AGENT.md                  # Agent instructions, coding rules, and workflow
@@ -46,7 +50,9 @@
 ---
 
 ## 4. Environment & Commands
+
 ### Environment Variables (server `.env`, then root `.env`, with existing process values taking precedence)
+
 - `PORT=5000` — Express server port
 - `CLIENT_ORIGIN=http://localhost:5173` — Allowed CORS origin
 - `USE_MOCK_AI=true` — Forces deterministic mock responses (must work with zero external API keys)
@@ -56,16 +62,20 @@
 - `RATE_LIMIT_WINDOW_MS=60000` / `RATE_LIMIT_MAX=30` — API rate-limit defaults
 
 ### Standard Commands
+
 - **Install:** `npm install` (run in `/client` and `/server`, or root workspace if configured)
 - **Dev (Client + Server):** `npm run dev`
 - **Test:** `npm test` (runs Vitest suite; must pass with `USE_MOCK_AI=true`)
 - **Build:** `npm run build` (verifies Vite production bundle)
 - **Offline install in this sandbox:** `npm ci --offline --ignore-scripts --no-audit --no-fund` using the ignored project `.npm-cache`. See `docs/npm-cache.md` for recovery and the lifecycle-script limitation.
 - **Full check:** `npm run verify`
+- **Local import map:** `npm run codegraph` generates ignored JSON and Mermaid artifacts under `.cache/`.
+- **Formatting:** `npm run format` applies Prettier to supported project files. `npm run format:check` checks formatting without rewriting. Keep the two-space, single-quote, semicolon-free style defined in `.prettierrc.json`.
 
 ---
 
 ## 5. Agent Workflow & Execution Protocol
+
 1. **Context First:** Inspect `AGENT.md` and `DESIGN.md` before creating new routes, modules, or shared state.
 2. **Contract Alignment:** Keep request/response payloads strictly aligned with the schemas in `DESIGN.md`. Update `DESIGN.md` if a contract changes.
 3. **Incremental Verification:** After implementing a route or module, run `npm test` and verify both live-schema validation and `USE_MOCK_AI=true` behavior.
@@ -74,6 +84,7 @@
 ---
 
 ## 6. Strict Coding, Security & UX Rules
+
 1. **API Key Safety (BYOK + Server):**
    - Never hardcode API keys or expose server keys in `/client`.
    - All LLM calls must proxy through `/server`.
@@ -86,7 +97,7 @@
    - Strip markdown code fences and safely parse LLM JSON outputs with a graceful fallback if the model returns non-JSON text.
 4. **One-Click Demo Data & Resilient UI:**
    - Every module view must include a **"Load Sample Data"** button for immediate testing.
-   - Handle loading, empty, and error states gracefully; wrap Mermaid diagram rendering in an error boundary so invalid diagram syntax never crashes the page.
+   - Handle loading, empty, and error states gracefully. Keep diagram previews inside an error boundary and preserve unsupported Mermaid source without executing it.
 5. **Lifecycle & Testing Discipline:**
    - Write Vitest tests for every backend route (valid input, malformed input, mock mode, and rate-limit/error paths).
    - Keep components modular and avoid duplicating fetch/clipboard/demo logic across modules.

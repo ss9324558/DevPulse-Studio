@@ -11,6 +11,7 @@ client/dist/
 server/dist/
 coverage/
 .npm-cache/
+.cache/
 
 # OS & Editor files
 .DS_Store

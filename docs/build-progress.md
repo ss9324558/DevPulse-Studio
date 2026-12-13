@@ -2,26 +2,26 @@
 
 Work proceeds through the agreed parts in order. Source already in the repository is a scaffold until its runtime checks pass. Each part records observed checks in `codex_evidence.md`.
 
-| Part | Deliverable | Current status | Acceptance check |
-| --- | --- | --- | --- |
-| 0 | Install and verify baseline | Verified with recovered offline cache and in-process tests | Clean offline install, 22 passing tests, production build |
-| 1 | Backend foundation | Implemented and verified in process | Health, JSON errors, payload cap, CORS, structured rate limit errors |
-| 2 | AI orchestration | Implemented and verified in process | Contract validation, deterministic mock mode, BYOK/provider headers, unavailable live adapter |
-| 3 | Shared frontend shell | Scaffold present | Browser smoke check, navigation, accurate health badge, loading and errors |
-| 4 | Code Auditor | Basic mock scaffold present | Vulnerable and safe samples, severity, useful findings |
-| 5 | Log Analyzer | Basic mock scaffold present | Timeout, connection, DNS and application logs, proposed patch |
-| 6 | Workspace handoffs | Pending | Transfer, replacement, clearing, preserve manual edits |
-| 7 | GitHub integration | Pending | Public tree and file retrieval, URL validation, content limits, upstream failures |
-| 8 | README and diagrams | Pending | README generation, isolated Mermaid errors, selected files sent to auditor |
-| 9 | Resume matcher | Pending | Two required inputs, skills and keyword comparison, sample fixtures |
-| 10 | API mock server | Pending | Register, live response, validate, delete, expiry, capacity and concurrency |
-| 11 | Export and polish | Pending | Markdown download, print layout, clipboard, keyboard and responsive checks |
-| 12 | Local tooling and evidence | Inactive templates present | Verified server configuration where available, accurate final evidence |
+| Part | Deliverable                 | Current status                                             | Acceptance check                                                                                          |
+| ---- | --------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 0    | Install and verify baseline | Verified with recovered offline cache and in-process tests | Clean offline install, 92 passing tests, production build                                                 |
+| 1    | Backend foundation          | Implemented and verified in process                        | Health, JSON errors, payload cap, CORS, structured rate limit errors                                      |
+| 2    | AI orchestration            | Implemented and verified in process                        | Contract validation, deterministic mock mode, BYOK/provider headers, unavailable live adapter             |
+| 3    | Shared frontend shell       | Implemented, tested in jsdom                               | Draft persistence, navigation, health retry, accurate mode indicator and stale-request protection         |
+| 4    | Code Auditor                | Implemented, tested                                        | Safe/vulnerable samples, five risk-pattern categories and structured severity                             |
+| 5    | Log Analyzer                | Implemented, tested                                        | Timeout, connection, DNS and application patterns with transferable patch templates                       |
+| 6    | Workspace handoffs          | Implemented, tested                                        | Explicit replacement of edited drafts, clearing and late-result rejection                                 |
+| 7    | GitHub integration          | Implemented, tested with injected upstream responses       | URL/host checks, public metadata, content caps, binary rejection and upstream errors                      |
+| 8    | README and diagrams         | Implemented with bounded SVG preview                       | Sample repo flow, README draft, Mermaid source, invalid-source isolation and file handoff                 |
+| 9    | Resume matcher              | Implemented, tested                                        | Required JD, recognized skill overlap, missing keywords and editable bullet template                      |
+| 10   | API mock server             | Implemented with native generators, tested                 | Registration, method/status, validation, deletion, expiry, capacity, latency and concurrent hits          |
+| 11   | Export and polish           | Implemented, DOM actions tested                            | Markdown download and URL cleanup, clipboard, print action, focus controls and responsive/print CSS       |
+| 12   | Local tooling and evidence  | Implemented for local-only scope                           | AGENTS entrypoint, generated import map with zero unresolved imports, inactive MCP templates and evidence |
 
 ## Environment and next part
 
 The original DNS/cache blocker was resolved for local installation by rebuilding a writable project cache from existing archives. `npm ci --offline --ignore-scripts --no-audit --no-fund` installs the locked dependency graph. See `docs/npm-cache.md` for the recovery procedure and dependency updates.
 
-The sandbox still blocks TCP listeners. Tests exercise actual Express middleware through Node HTTP objects in process. The optional HTTP transport and browser runtime remain unverified. The Vite production build passes. Live AI adapters and external MCP servers remain unavailable as documented.
+The sandbox still blocks TCP listeners. Tests exercise actual Express middleware through Node HTTP objects in process and client interactions in jsdom. Optional TCP transport, a real browser, PDF appearance and live GitHub traffic remain unverified. The Vite production build passes. Live AI adapters and external MCP servers remain unavailable as documented.
 
-Part 3 is next. Extract reusable client components, correct the hardcoded mode badge using health state, and verify navigation and stale-request handling. Existing Part 3 source is a scaffold, not a completed feature.
+The remaining implementation parts have landed. Full Mermaid.js and Faker packages could not be installed from the available cache. Generated diagrams use a safe LR/TD SVG preview with source fallback, and sample data uses native crypto-based generators. These substitutions preserve the offline workflows but do not provide the full libraries' capabilities. Official event submission criteria still need verification against the organizer's instructions before claiming submission readiness.

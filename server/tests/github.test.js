@@ -1,0 +1,140 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createApp } from '../src/app.js'
+import { request } from './http.js'
+
+const repo = 'https://github.com/example/project'
+const meta = {
+  name: 'project',
+  private: false,
+  default_branch: 'main',
+  language: 'JavaScript',
+  stargazers_count: 7,
+  description: 'Demo',
+}
+const json = (value, status = 200) =>
+  new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
+const treePath = (url) => `/api/github/tree?repoUrl=${encodeURIComponent(url)}`
+const filePath = (path = 'src/index.js') =>
+  `/api/github/file?repoUrl=${encodeURIComponent(repo)}&path=${encodeURIComponent(path)}`
+
+describe('public GitHub integration', () => {
+  it.each([
+    'http://github.com/a/b',
+    'https://evil.example/a/b',
+    'https://github.com.evil.example/a/b',
+    'https://user:pass@github.com/a/b',
+    'https://github.com/a/b?query=1',
+    'https://github.com/a/../b',
+    'https://github.com/a/%2e%2e',
+    'https://github.com/a/b#fragment',
+    'file:///etc/passwd',
+    'https://github.com/a/b/c',
+  ])('rejects unsafe URL %s without an upstream request', async (url) => {
+    const fetchImpl = vi.fn()
+    const response = await request(createApp({ env: {}, fetchImpl }), { path: treePath(url) })
+    expect(response.status).toBe(400)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+  it('retrieves metadata and a bounded recursive tree using only the fixed API host', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json(meta))
+      .mockResolvedValueOnce(
+        json({
+          truncated: false,
+          tree: Array.from({ length: 105 }, (_, i) => ({ path: `src/file-${i}.js`, type: 'blob' })),
+        }),
+      )
+    const response = await request(createApp({ env: {}, fetchImpl }), { path: treePath(repo) })
+    expect(response.status).toBe(200)
+    expect(response.body.tree).toHaveLength(100)
+    expect(response.body.truncated).toBe(true)
+    for (const [url, options] of fetchImpl.mock.calls) {
+      expect(new URL(url).hostname).toBe('api.github.com')
+      expect(options.redirect).toBe('error')
+    }
+  })
+  it('fetches a UTF-8 file without following its download_url', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json(meta))
+      .mockResolvedValueOnce(
+        json({
+          type: 'file',
+          size: 4,
+          encoding: 'base64',
+          content: Buffer.from('test').toString('base64'),
+          download_url: 'http://127.0.0.1/private',
+        }),
+      )
+    const response = await request(createApp({ env: {}, fetchImpl }), { path: filePath() })
+    expect(response.body).toMatchObject({ success: true, content: 'test', bytes: 4 })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+  it.each([
+    '../secret',
+    '/absolute',
+    'src/../secret',
+    'src\\secret',
+    'src//file',
+    'src/\u0000file',
+  ])('rejects invalid file path %s before fetching', async (path) => {
+    const fetchImpl = vi.fn()
+    const response = await request(createApp({ env: {}, fetchImpl }), { path: filePath(path) })
+    expect(response.status).toBe(400)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+  it('rejects private repository metadata', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(json({ ...meta, private: true }))
+    const response = await request(createApp({ env: {}, fetchImpl }), { path: treePath(repo) })
+    expect(response.status).toBe(502)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+  it('enforces both declared and actual file-size limits', async () => {
+    for (const file of [
+      { size: 51201, content: '' },
+      { size: 0, content: Buffer.alloc(51201, 65).toString('base64') },
+    ]) {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(json(meta))
+        .mockResolvedValueOnce(json({ type: 'file', encoding: 'base64', ...file }))
+      expect((await request(createApp({ env: {}, fetchImpl }), { path: filePath() })).status).toBe(
+        413,
+      )
+    }
+  })
+  it('rejects binary content and normalizes upstream failures', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json(meta))
+      .mockResolvedValueOnce(json({ type: 'file', size: 1, encoding: 'base64', content: 'AA==' }))
+    expect((await request(createApp({ env: {}, fetchImpl }), { path: filePath() })).status).toBe(
+      400,
+    )
+    for (const fetcher of [
+      vi.fn().mockRejectedValue(new Error('token-private-details')),
+      vi.fn().mockResolvedValue(json({}, 403)),
+      vi.fn().mockResolvedValue(new Response('invalid json')),
+    ]) {
+      const response = await request(createApp({ env: {}, fetchImpl: fetcher }), {
+        path: treePath(repo),
+      })
+      expect(response.status).toBe(502)
+      expect(JSON.stringify(response.body)).not.toContain('token-private-details')
+    }
+  })
+  it('maps upstream 404 and rejects an oversized streamed response', async () => {
+    expect(
+      (
+        await request(createApp({ env: {}, fetchImpl: async () => json({}, 404) }), {
+          path: treePath(repo),
+        })
+      ).status,
+    ).toBe(404)
+    const fetchImpl = vi.fn().mockResolvedValue(new Response('x'.repeat(100001)))
+    expect(
+      (await request(createApp({ env: {}, fetchImpl }), { path: treePath(repo) })).status,
+    ).toBe(502)
+  })
+})

@@ -1,0 +1,78 @@
+export const repositorySample = {
+  success: true,
+  mocked: true,
+  name: 'devpulse-demo',
+  description: 'A small React and Express developer workspace.',
+  stars: 12,
+  defaultBranch: 'main',
+  language: 'JavaScript',
+  truncated: false,
+  tree: [
+    { path: 'client/src/App.jsx', type: 'blob' },
+    { path: 'server/src/app.js', type: 'blob' },
+    { path: 'package.json', type: 'blob' },
+  ],
+}
+export const sampleFiles = {
+  'client/src/App.jsx': 'export default function App() { return <main>Developer workspace</main> }',
+  'server/src/app.js': 'app.get("/health", (req, res) => res.json({ status: "ok" }))',
+  'package.json': '{"name":"devpulse-demo","scripts":{"dev":"vite","test":"vitest"}}',
+}
+export const mockSchemaSample = {
+  name: 'users-api',
+  method: 'GET',
+  delayMs: 0,
+  statusCode: 200,
+  count: 3,
+  schema: { id: 'uuid', name: 'fullName', email: 'email', role: ['admin', 'member', 'viewer'] },
+}
+
+export const modules = {
+  'code-auditor': {
+    label: 'Code Auditor',
+    icon: '</>',
+    description: 'Review snippets and PR diffs for common security patterns.',
+    primaryLabel: 'Code or diff',
+    placeholder: 'Paste code or a PR diff…',
+    sample: 'const password = "demo-only"\nfunction render(input) { return eval(input) }',
+    safeSample:
+      'export function add(a, b) {\n  if (!Number.isFinite(a) || !Number.isFinite(b)) throw new TypeError("Numbers required")\n  return a + b\n}',
+  },
+  'log-analyzer': {
+    label: 'Log Analyzer',
+    icon: '⌁',
+    description: 'Find likely failure patterns and review a suggested patch.',
+    primaryLabel: 'Log or stack trace',
+    placeholder: 'Paste incident logs…',
+    sample: 'Error: connect ETIMEDOUT api.internal\n    at fetchData (src/client.js:42:11)',
+  },
+  'readme-gen': {
+    label: 'README Generator',
+    icon: '▤',
+    description:
+      'Explore a public GitHub repository, draft documentation, and audit selected files.',
+    primaryLabel: 'Repository summary',
+    placeholder: 'Describe the project, or fetch a public repository…',
+    sample: repositorySample.description,
+    secondarySample: JSON.stringify(repositorySample, null, 2),
+  },
+  'resume-matcher': {
+    label: 'Resume Matcher',
+    icon: '◎',
+    description:
+      'Compare developer skills with a job description and draft evidence-based improvements.',
+    primaryLabel: 'Resume text',
+    secondaryLabel: 'Job description',
+    placeholder: 'Paste your resume…',
+    sample:
+      'Developer with experience in JavaScript, React, Node.js, Git and REST APIs. Built an internal dashboard used by a team of six.',
+    secondarySample:
+      'We need a developer with React, Node.js, TypeScript, Docker, SQL and automated testing experience.',
+  },
+  'api-mocker': {
+    label: 'API Mocker',
+    icon: '{}',
+    description: 'Create temporary endpoints with generated data and test their contracts.',
+    sample: JSON.stringify(mockSchemaSample, null, 2),
+  },
+}
