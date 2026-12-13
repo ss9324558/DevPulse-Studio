@@ -29,7 +29,7 @@ All `4xx` and `5xx` responses follow a uniform JSON envelope:
 {
   "success": false,
   "error": {
-    "code": "INVALID_INPUT | RATE_LIMITED | UPSTREAM_ERROR | NOT_FOUND",
+"code": "INVALID_INPUT | RATE_LIMITED | UPSTREAM_ERROR | NOT_FOUND | FORBIDDEN | INTERNAL_ERROR",
     "message": "Human-readable explanation",
     "details": "Optional validation or field-level context"
   }
@@ -138,7 +138,11 @@ Handles Modules 1, 2, 3, and 4 via a unified payload contract.
 ## 4. Reliability, Security & Testing Strategy
 - **LLM Output Resilience:** `aiService.js` enforces JSON-mode prompting, strips accidental markdown fences (` ```json `), and falls back to structured markdown wrapping if parsing fails.
 - **Rate Limiting & Payload Caps:** `express.json({ limit: '100kb' })` plus `express-rate-limit` on `/api/*` routes.
-- **Automated Testing:** Vitest + Supertest suite covering `/api/health`, `/api/analyze` (all 4 AI modules in mock mode + invalid module/empty input `400`s), `/api/mock/*` (register, live hit, contract validation, expiry/404), and `/api/github/tree` (SSRF rejection for non-GitHub URLs).
+- **Automated Testing:** Vitest with Node HTTP objects exercises the Express middleware without opening a port. `DEVPULSE_TEST_TRANSPORT=http npm test` selects real TCP where listeners are permitted. Current coverage includes health, both implemented analyzer modules, input validation, payload limits, CORS and rate limits. The remaining modules and GitHub/mock-server route suites follow their implementation parts.
+
+The server loads `server/.env` before root `.env`, preserving values already set in the process. `CLIENT_ORIGIN` and `RATE_LIMIT_MAX` take precedence over the supported legacy aliases `CLIENT_URL` and `RATE_LIMIT_MAX_REQUESTS`. Invalid environment values fail at application startup. CORS rejects unmatched browser origins with `403 FORBIDDEN`, JSON payloads above 100 KB return `413 INVALID_INPUT`, unsupported request encodings return `415 INVALID_INPUT`, and rate limiting returns `429 RATE_LIMITED` with retry headers. Rate limiting is scoped to `/api` and preflight requests do not consume quota.
+
+Parts 0–2 currently implement the foundation and the two-module mock orchestrator. Live adapters are unavailable and return `503 UPSTREAM_ERROR`. Provider headers accept `gemini` and `groq`. BYOK values are not stored or echoed. The other three modules in this design remain planned.
 
 ---
 

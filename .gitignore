@@ -10,6 +10,7 @@ node_modules/
 client/dist/
 server/dist/
 coverage/
+.npm-cache/
 
 # OS & Editor files
 .DS_Store

@@ -18,7 +18,7 @@
 - **Frontend (`/client`):** React 18 (Vite), Tailwind CSS, Lucide React (icons), Mermaid.js (diagrams)
 - **Backend (`/server`):** Node.js (ESM), Express, CORS, `dotenv`, `express-rate-limit`, `@faker-js/faker`
 - **AI Runtime:** Free-tier LLM API (Google Gemini or Groq) with a mandatory `USE_MOCK_AI=true` deterministic fallback mode
-- **Testing & Quality:** Vitest + Supertest (unit & API integration tests), ESLint / Prettier
+- **Testing:** Vitest with Node HTTP request/response objects exercising the Express middleware in process. Optional TCP transport uses Node fetch. ESLint and Prettier remain planned.
 
 ---
 
@@ -46,7 +46,7 @@
 ---
 
 ## 4. Environment & Commands
-### Environment Variables (`/server/.env`)
+### Environment Variables (server `.env`, then root `.env`, with existing process values taking precedence)
 - `PORT=5000` — Express server port
 - `CLIENT_ORIGIN=http://localhost:5173` — Allowed CORS origin
 - `USE_MOCK_AI=true` — Forces deterministic mock responses (must work with zero external API keys)
@@ -60,6 +60,8 @@
 - **Dev (Client + Server):** `npm run dev`
 - **Test:** `npm test` (runs Vitest suite; must pass with `USE_MOCK_AI=true`)
 - **Build:** `npm run build` (verifies Vite production bundle)
+- **Offline install in this sandbox:** `npm ci --offline --ignore-scripts --no-audit --no-fund` using the ignored project `.npm-cache`. See `docs/npm-cache.md` for recovery and the lifecycle-script limitation.
+- **Full check:** `npm run verify`
 
 ---
 
