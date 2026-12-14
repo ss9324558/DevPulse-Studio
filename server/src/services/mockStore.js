@@ -1,7 +1,19 @@
 import { randomInt, randomUUID } from 'node:crypto'
+import { REQUEST_LIMIT_BYTES } from '../../../shared/limits.js'
 import { ServiceError } from './serviceError.js'
 const invalid = (message) => new ServiceError(400, 'INVALID_INPUT', message)
-const tokens = new Set(['uuid', 'fullName', 'email', 'string', 'number', 'boolean', 'date'])
+// Longest JSON representation each generator can emit under the current schema.
+const largestValues = {
+  uuid: 'x'.repeat(36),
+  fullName: 'Avery Morgan',
+  email: 'developer.999999@example.com',
+  string: 'sample-999999',
+  number: 9999,
+  boolean: false,
+  date: '2000-01-01T00:00:00.000Z',
+}
+const jsonBytes = (value) => Buffer.byteLength(JSON.stringify(value))
+const envelopeBytes = jsonBytes({ endpointId: largestValues.uuid, payload: [] })
 const methods = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 
@@ -33,6 +45,7 @@ function validateConfig(body) {
     Object.keys(body.schema).length > 50
   )
     throw invalid('schema must contain 1–50 flat fields')
+  let rowBytes = 2 // Opening and closing braces
   for (const [key, type] of Object.entries(body.schema)) {
     if (
       !/^[a-zA-Z_][a-zA-Z0-9_]{0,59}$/.test(key) ||
@@ -46,10 +59,19 @@ function validateConfig(body) {
       type.every(
         (value) =>
           ['string', 'number', 'boolean'].includes(typeof value) &&
+          (typeof value !== 'number' || Number.isFinite(value)) &&
           (typeof value !== 'string' || value.length <= 200),
       )
-    if (!tokens.has(type) && !validEnum) throw invalid(`Unsupported schema type for field ${key}`)
+    if (!validEnum && (typeof type !== 'string' || !Object.hasOwn(largestValues, type)))
+      throw invalid(`Unsupported schema type for field ${key}`)
+    const valueBytes = validEnum ? Math.max(...type.map(jsonBytes)) : jsonBytes(largestValues[type])
+    // Count the colon and a trailing comma per field. The final comma separates rows.
+    rowBytes += jsonBytes(key) + 2 + valueBytes
   }
+  if (envelopeBytes + count * rowBytes - 1 > REQUEST_LIMIT_BYTES)
+    throw invalid(
+      'Generated data can exceed the 100 KiB validation limit. Reduce count or field sizes.',
+    )
   return {
     name: body.name,
     method,
@@ -101,25 +123,24 @@ export function createMockStore({
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
   const entries = new Map()
-  function prune() {
-    for (const [id, entry] of entries) if (entry.expiresAt <= clock()) entries.delete(id)
-  }
   function get(id) {
-    prune()
     const entry = entries.get(id)
-    if (!entry)
+    if (!entry || entry.expiresAt <= clock()) {
+      entries.delete(id)
       throw new ServiceError(404, 'NOT_FOUND', 'Mock endpoint was not found or has expired')
+    }
     return entry
   }
   return {
     register(body) {
       const config = validateConfig(body)
-      prune()
+      const now = clock()
+      for (const [id, entry] of entries) if (entry.expiresAt <= now) entries.delete(id)
       if (entries.size >= capacity)
         throw new ServiceError(429, 'RATE_LIMITED', 'Maximum active mock endpoints reached')
       const id = randomUUID(),
-        expiresAt = clock() + ttlMs
-      entries.set(id, { ...config, expiresAt, hits: 0 })
+        expiresAt = now + ttlMs
+      entries.set(id, { ...config, fields: Object.entries(config.schema), expiresAt, hits: 0 })
       return {
         success: true,
         endpointId: id,
@@ -139,11 +160,11 @@ export function createMockStore({
       if (get(id) !== entry)
         throw new ServiceError(404, 'NOT_FOUND', 'Mock endpoint is unavailable')
       entry.hits += 1
-      const payload = Array.from({ length: entry.count }, () =>
-        Object.fromEntries(
-          Object.entries(entry.schema).map(([key, type]) => [key, valueFor(type, clock)]),
-        ),
-      )
+      const payload = Array.from({ length: entry.count }, () => {
+        const row = {}
+        for (const [key, type] of entry.fields) row[key] = valueFor(type, clock)
+        return row
+      })
       return {
         payload,
         statusCode: entry.statusCode,
@@ -179,7 +200,7 @@ export function createMockStore({
           mismatch('$.length', String(entry.count), body.payload.length)
         body.payload.slice(0, 100).forEach((record, index) => {
           if (!isObject(record)) return mismatch(`$[${index}]`, 'object', record)
-          for (const [key, type] of Object.entries(entry.schema))
+          for (const [key, type] of entry.fields)
             if (!matches(record[key], type))
               mismatch(
                 `$[${index}].${key}`,

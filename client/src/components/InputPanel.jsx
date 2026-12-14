@@ -1,5 +1,12 @@
 import React from 'react'
-export function InputPanel({ label, value, onChange, placeholder = '', required = false }) {
+export function InputPanel({
+  label,
+  value,
+  onChange,
+  placeholder = '',
+  required = false,
+  maxLength = 30000,
+}) {
   const id = React.useId()
   return (
     <div className="input-field">
@@ -7,12 +14,14 @@ export function InputPanel({ label, value, onChange, placeholder = '', required 
         {label}
         {required ? ' *' : ''}
       </label>
-      <span className="char-count">{value.length.toLocaleString()} / 30,000</span>
+      <span className="char-count">
+        {value.length.toLocaleString()} / {maxLength.toLocaleString()}
+      </span>
       <textarea
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        maxLength={30000}
+        maxLength={maxLength}
         placeholder={placeholder}
         required={required}
         spellCheck="false"

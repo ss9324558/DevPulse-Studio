@@ -1,0 +1,1 @@
+export const REQUEST_LIMIT_BYTES = 100 * 1024

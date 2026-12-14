@@ -30,13 +30,20 @@ const result = {
 
 describe('developer workspace UI', () => {
   it('shows real health state and preserves drafts across navigation', async () => {
-    health.mockResolvedValue({ mockMode: false })
+    health.mockResolvedValue({ mockMode: false, analysisAvailable: true })
     render(<App />)
     await screen.findAllByText('Live mode')
     fireEvent.change(screen.getByLabelText('Code or diff *'), { target: { value: 'my draft' } })
     click('Log Analyzer')
     click('Code Auditor')
     expect(screen.getByLabelText('Code or diff *').value).toBe('my draft')
+  })
+  it('distinguishes unavailable analysis from an offline server', async () => {
+    health.mockResolvedValue({ mockMode: false, analysisAvailable: false })
+    render(<App />)
+    await screen.findAllByText('Live AI unavailable')
+    click('API Mocker')
+    expect(screen.getByRole('button', { name: 'Register endpoint' }).disabled).toBe(false)
   })
   it('reports offline state and retries health', async () => {
     health.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ mockMode: true })
@@ -100,6 +107,33 @@ describe('developer workspace UI', () => {
     expect(sessionStorage.getItem('devpulse.key')).toBe('demo-session-value')
     expect(localStorage.getItem('devpulse.key')).toBeNull()
   })
+  it('keeps the README draft editable through unexpected metadata and recovery', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('README Generator')
+    click('Load sample data')
+    const editor = screen.getByLabelText('Repository metadata')
+    const original = editor.value
+    const edit = (value) => fireEvent.change(editor, { target: { value } })
+    for (const value of [
+      'free text',
+      '{',
+      '{"tree":[]}',
+      '{"tree":{}}',
+      '{"tree":[null]}',
+      '{"tree":[{"type":"blob","path":{}}]}',
+      '{"tree":[{"type":"blob","path":"../invalid"}]}',
+      '{"tree":[],"name":{},"language":{},"stars":{}}',
+    ]) {
+      edit(value)
+      expect(screen.getByLabelText('Repository metadata').value).toBe(value)
+      expect(screen.queryByRole('checkbox')).toBeNull()
+    }
+    edit(original)
+    fireEvent.click(screen.getByLabelText('client/src/App.jsx'))
+    expect(screen.getByLabelText('client/src/App.jsx').checked).toBe(true)
+    await screen.findAllByText('Mock mode')
+  })
   it('hands selected sample repository files to the auditor without network access', async () => {
     health.mockResolvedValue({ mockMode: true })
     render(<App />)
@@ -144,6 +178,32 @@ describe('developer workspace UI', () => {
     await waitFor(() =>
       expect(screen.queryByText('http://localhost:5000/api/mock/live/demo-id')).toBeNull(),
     )
+  })
+  it('invalidates both completed and pending contract results on edits', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    const pending = Promise.withResolvers()
+    const verdict = { valid: true, mismatches: [], latencyMs: 1 }
+    api
+      .mockResolvedValueOnce({ endpointId: 'demo', url: '/demo', expiresAt: Date.now() })
+      .mockResolvedValueOnce(verdict)
+      .mockReturnValueOnce(pending.promise)
+    render(<App />)
+    click('API Mocker')
+    click('Register endpoint')
+    const sample = await screen.findByLabelText('Sample response JSON')
+    const edit = (value) => fireEvent.change(sample, { target: { value } })
+    edit('[{}]')
+    click('Validate contract')
+    await screen.findByText(/Contract passed/)
+    edit('[]')
+    expect(screen.queryByText(/Contract passed/)).toBeNull()
+    click('Validate contract')
+    edit('[{}]')
+    pending.resolve(verdict)
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Validate contract' }).disabled).toBe(false),
+    )
+    expect(screen.queryByText(/Contract passed/)).toBeNull()
   })
   it('copies a complete report and invokes browser printing', async () => {
     health.mockResolvedValue({ mockMode: true })

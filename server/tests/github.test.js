@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app.js'
+import { createGithubService } from '../src/services/githubService.js'
 import { request } from './http.js'
 
 const repo = 'https://github.com/example/project'
@@ -18,6 +19,51 @@ const filePath = (path = 'src/index.js') =>
   `/api/github/file?repoUrl=${encodeURIComponent(repo)}&path=${encodeURIComponent(path)}`
 
 describe('public GitHub integration', () => {
+  it('shares overlapping metadata reads and rechecks visibility on the next batch', async () => {
+    const metadata = Promise.withResolvers()
+    const fetchImpl = vi.fn(async (url) => {
+      if (url.includes('/contents/'))
+        return json({ type: 'file', size: 1, encoding: 'base64', content: 'YQ==' })
+      return metadata.promise
+    })
+    const service = createGithubService({ fetchImpl })
+    const reads = Array.from({ length: 5 }, (_, i) => service.file(repo, 'file-' + i))
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    metadata.resolve(json(meta))
+    const files = await Promise.all(reads)
+    expect(files.map((file) => file.path)).toEqual([
+      'file-0',
+      'file-1',
+      'file-2',
+      'file-3',
+      'file-4',
+    ])
+    expect(fetchImpl).toHaveBeenCalledTimes(6)
+    fetchImpl.mockResolvedValueOnce(json({ ...meta, private: true }))
+    await expect(service.file(repo, 'file-0')).rejects.toMatchObject({ status: 502 })
+    expect(fetchImpl).toHaveBeenCalledTimes(7)
+  })
+  it('isolates repositories and releases failed metadata reads for retry', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json({}, 404))
+      .mockResolvedValueOnce(json(meta))
+      .mockResolvedValueOnce(json({ tree: [] }))
+    const service = createGithubService({ fetchImpl })
+    const results = await Promise.allSettled([
+      service.tree(repo),
+      service.file(repo, 'index.js'),
+      service.tree(repo + '-other'),
+    ])
+    expect(results).toMatchObject([
+      { status: 'rejected', reason: { status: 404 } },
+      { status: 'rejected', reason: { status: 404 } },
+      { status: 'fulfilled' },
+    ])
+    fetchImpl.mockResolvedValueOnce(json(meta)).mockResolvedValueOnce(json({ tree: [] }))
+    await expect(service.tree(repo)).resolves.toMatchObject({ success: true })
+    expect(fetchImpl).toHaveBeenCalledTimes(5)
+  })
   it.each([
     'http://github.com/a/b',
     'https://evil.example/a/b',

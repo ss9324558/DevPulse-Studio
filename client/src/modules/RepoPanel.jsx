@@ -1,6 +1,31 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { sampleFiles } from '../../../shared/samples.js'
+import { isRepositoryPath } from '../../../shared/repository.js'
+
+function parseRepositoryContext(metadata) {
+  let repo
+  try {
+    repo = JSON.parse(metadata)
+  } catch {
+    return null
+  }
+  if (!Array.isArray(repo?.tree)) return null
+  const paths = new Set()
+  for (const item of repo.tree) {
+    if (item?.type === 'blob' && isRepositoryPath(item.path)) paths.add(item.path)
+  }
+  return {
+    name: typeof repo.name === 'string' ? repo.name : 'Repository',
+    language: typeof repo.language === 'string' ? repo.language : 'Mixed languages',
+    stars: Number.isFinite(repo.stars) ? repo.stars : 'Unknown',
+    mocked: repo.mocked === true,
+    truncated: repo.truncated === true,
+    repoUrl: typeof repo.repoUrl === 'string' ? repo.repoUrl : '',
+    paths: [...paths],
+  }
+}
+
 export function RepoPanel({ metadata, revision, onLoad, onTransfer }) {
   const [repoUrl, setRepoUrl] = useState('')
   const [selected, setSelected] = useState([])
@@ -16,12 +41,7 @@ export function RepoPanel({ metadata, revision, onLoad, onTransfer }) {
       running.current?.abort()
     }
   }, [revision])
-  let repository
-  try {
-    repository = JSON.parse(metadata)
-  } catch {
-    repository = null
-  }
+  const repository = parseRepositoryContext(metadata)
   async function load() {
     running.current?.abort()
     const controller = new AbortController()
@@ -82,7 +102,7 @@ export function RepoPanel({ metadata, revision, onLoad, onTransfer }) {
       <button type="button" disabled={busy || !repoUrl} onClick={load}>
         {busy ? 'Working…' : 'Fetch repository'}
       </button>
-      {repository?.tree && (
+      {repository && (
         <>
           <p>
             {repository.name} · {repository.language || 'Mixed languages'} · {repository.stars}{' '}
@@ -90,25 +110,23 @@ export function RepoPanel({ metadata, revision, onLoad, onTransfer }) {
           </p>
           {repository.truncated && <p>Tree is truncated. Only listed files are available.</p>}
           <div className="file-list">
-            {repository.tree
-              .filter((file) => file.type === 'blob')
-              .map((file) => (
-                <label key={file.path}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(file.path)}
-                    disabled={busy || (!selected.includes(file.path) && selected.length >= 5)}
-                    onChange={(event) =>
-                      setSelected((current) =>
-                        event.target.checked
-                          ? [...current, file.path]
-                          : current.filter((path) => path !== file.path),
-                      )
-                    }
-                  />
-                  {file.path}
-                </label>
-              ))}
+            {repository.paths.map((path) => (
+              <label key={path}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(path)}
+                  disabled={busy || (!selected.includes(path) && selected.length >= 5)}
+                  onChange={(event) =>
+                    setSelected((current) =>
+                      event.target.checked
+                        ? [...current, path]
+                        : current.filter((selectedPath) => selectedPath !== path),
+                    )
+                  }
+                />
+                {path}
+              </label>
+            ))}
           </div>
           <button type="button" disabled={!selected.length || busy} onClick={audit}>
             Audit selected files

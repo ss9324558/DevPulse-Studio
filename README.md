@@ -24,6 +24,8 @@ npm test
 npm run build
 ```
 
+Run `npm run benchmark:mock` to measure in-process generation at 1, 50 and 100 registered endpoints. It checks hit counts and reports latency, throughput and heap after cleanup.
+
 Run `npm run format` to apply the shared Prettier style, or `npm run format:check` to check it without changing files. The project uses two-space indentation, single-quoted JavaScript strings, no optional semicolons, and a 100-column target. EditorConfig provides matching editor defaults. Generated artifacts, dependency directories, local environment files and the lockfile are excluded from formatting.
 
 Dependencies are locked in `package-lock.json`. The project uses a writable, ignored `.npm-cache` directory. In this sandbox, install from the recovered cache with `npm ci --offline --ignore-scripts --no-audit --no-fund`. See [cache recovery](./docs/npm-cache.md) for details. Lifecycle scripts require an unrestricted environment, while the installed native binaries have been validated by a passing Vite production build.

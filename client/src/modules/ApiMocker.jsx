@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
+import { REQUEST_LIMIT_BYTES } from '../../../shared/limits.js'
 import { API_BASE, api } from '../api.js'
 import { modules } from '../../../shared/samples.js'
 import { InputPanel } from '../components/InputPanel.jsx'
@@ -7,9 +8,16 @@ export function ApiMocker() {
   const [endpoint, setEndpoint] = useState(null)
   const [result, setResult] = useState(null)
   const [sample, setSample] = useState('')
+  const sampleRevision = useRef(0)
   const [validation, setValidation] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  function editSample(value) {
+    sampleRevision.current += 1
+    setSample(value)
+    setValidation(null)
+    setError('')
+  }
   async function run(operation) {
     setError('')
     setBusy(true)
@@ -24,23 +32,24 @@ export function ApiMocker() {
   function register(event) {
     event.preventDefault()
     run(async () => {
-      const next = await api('/api/mock/register', { method: 'POST', body: JSON.parse(config) })
-      setEndpoint({ ...next, method: JSON.parse(config).method || 'GET' })
+      const body = JSON.parse(config)
+      const next = await api('/api/mock/register', { method: 'POST', body })
+      setEndpoint({ ...next, method: body.method || 'GET' })
       setResult(null)
-      setSample('')
-      setValidation(null)
+      editSample('')
     })
   }
   function invoke() {
     run(async () => {
+      const revision = sampleRevision.current
       const start = performance.now()
       const response = await fetch(`${API_BASE}${endpoint.url}`, {
         method: endpoint.method,
         signal: AbortSignal.timeout(10000),
       })
       const payload = await response.json()
-      if (!response.ok && payload.error?.code === 'NOT_FOUND') {
-        setEndpoint(null)
+      if (payload.success === false && payload.error) {
+        if (payload.error.code === 'NOT_FOUND') setEndpoint(null)
         throw new Error(payload.error.message)
       }
       setResult({
@@ -49,8 +58,25 @@ export function ApiMocker() {
         hits: response.headers.get('x-mock-hits'),
         payload,
       })
-      setSample(JSON.stringify(payload, null, 2))
+      if (revision === sampleRevision.current) {
+        const pretty = JSON.stringify(payload, null, 2)
+        editSample(pretty.length <= REQUEST_LIMIT_BYTES ? pretty : JSON.stringify(payload))
+      }
+    })
+  }
+  function validate() {
+    run(async () => {
+      const revision = sampleRevision.current
       setValidation(null)
+      try {
+        const verdict = await api('/api/mock/validate', {
+          method: 'POST',
+          body: { endpointId: endpoint.endpointId, payload: JSON.parse(sample) },
+        })
+        if (revision === sampleRevision.current) setValidation(verdict)
+      } catch (cause) {
+        if (revision === sampleRevision.current) throw cause
+      }
     })
   }
   return (
@@ -112,20 +138,13 @@ export function ApiMocker() {
                   <pre>{JSON.stringify(result.payload, null, 2)}</pre>
                 </>
               )}
-              <InputPanel label="Sample response JSON" value={sample} onChange={setSample} />
-              <button
-                disabled={busy || !sample.trim()}
-                onClick={() =>
-                  run(async () =>
-                    setValidation(
-                      await api('/api/mock/validate', {
-                        method: 'POST',
-                        body: { endpointId: endpoint.endpointId, payload: JSON.parse(sample) },
-                      }),
-                    ),
-                  )
-                }
-              >
+              <InputPanel
+                label="Sample response JSON"
+                value={sample}
+                onChange={editSample}
+                maxLength={REQUEST_LIMIT_BYTES}
+              />
+              <button disabled={busy || !sample.trim()} onClick={validate}>
                 Validate contract
               </button>
               {validation && (

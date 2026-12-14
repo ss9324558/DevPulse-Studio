@@ -1,4 +1,5 @@
 import { ServiceError } from './serviceError.js'
+import { isRepositoryPath } from '../../../shared/repository.js'
 const invalid = (message) => new ServiceError(400, 'INVALID_INPUT', message)
 const upstream = () =>
   new ServiceError(
@@ -23,14 +24,7 @@ export function parseRepository(repoUrl) {
 }
 
 export function validateFilePath(path) {
-  if (
-    typeof path !== 'string' ||
-    !path ||
-    path.length > 500 ||
-    /[\\\x00-\x1f\x7f]/.test(path) ||
-    path.split('/').some((segment) => !segment || ['.', '..'].includes(segment))
-  )
-    throw invalid('path must be a relative repository file path')
+  if (!isRepositoryPath(path)) throw invalid('path must be a relative repository file path')
   return path.split('/').map(encodeURIComponent).join('/')
 }
 
@@ -63,6 +57,7 @@ async function boundedJson(response, maximum) {
 }
 
 export function createGithubService({ fetchImpl = globalThis.fetch, token } = {}) {
+  const pendingMetadata = new Map()
   async function fetchJson(path, maximum = 2_000_000) {
     try {
       const response = await fetchImpl(`https://api.github.com${path}`, {
@@ -89,10 +84,21 @@ export function createGithubService({ fetchImpl = globalThis.fetch, token } = {}
       throw upstream()
     }
   }
-  async function metadata(owner, repo) {
-    const data = await fetchJson(`/repos/${owner}/${repo}`, 100_000)
-    if (!data || data.private !== false || typeof data.default_branch !== 'string') throw upstream()
-    return data
+  function metadata(owner, repo) {
+    const path = `/repos/${owner}/${repo}`
+    const key = path.toLowerCase()
+    if (pendingMetadata.has(key)) return pendingMetadata.get(key)
+
+    // Share only overlapping reads. A subsequent batch must recheck public visibility.
+    const pending = fetchJson(path, 100_000)
+      .then((data) => {
+        if (!data || data.private !== false || typeof data.default_branch !== 'string')
+          throw upstream()
+        return data
+      })
+      .finally(() => pendingMetadata.delete(key))
+    pendingMetadata.set(key, pending)
+    return pending
   }
   return {
     async tree(repoUrl) {

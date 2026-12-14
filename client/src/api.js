@@ -1,18 +1,21 @@
 export const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 
 export async function api(path, { body: payload, headers, ...options } = {}) {
+  const deadline = AbortSignal.timeout(20000)
+  const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
-    signal: options.signal || AbortSignal.timeout(20000),
+    signal,
     headers: {
       ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }),
       ...headers,
     },
     body: payload === undefined ? undefined : JSON.stringify(payload),
   })
-  const body = await response
-    .json()
-    .catch(() => ({ success: false, error: { message: 'Server returned invalid JSON' } }))
+  const body = await response.json().catch(() => {
+    signal.throwIfAborted()
+    throw new Error('Server returned invalid JSON')
+  })
   if (!response.ok || body.success === false)
     throw new Error(body.error?.message || 'Request failed')
   return body

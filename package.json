@@ -1,6 +1,7 @@
 {
   "name": "devpulse-studio",
   "private": true,
+  "type": "module",
   "version": "0.1.0",
   "workspaces": [
     "client",
@@ -11,6 +12,7 @@
     "test": "npm run test --workspace server",
     "build": "npm run build --workspace client",
     "verify": "npm test && npm run build",
+    "benchmark:mock": "node --expose-gc scripts/benchmark-mock.mjs",
     "codegraph": "node scripts/build-codegraph.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

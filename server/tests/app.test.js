@@ -19,6 +19,7 @@ describe('DevPulse API', () => {
       success: true,
       status: 'ok',
       mockMode: true,
+      analysisAvailable: true,
       provider: 'gemini',
     })
   })

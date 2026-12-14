@@ -121,6 +121,7 @@ button {
   background: #4ade80;
   box-shadow: 0 0 9px #4ade80;
 }
+.status-dot.unavailable,
 .status-dot.offline {
   background: #f87171;
 }

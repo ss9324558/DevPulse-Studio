@@ -13,7 +13,7 @@ flowchart LR
     Middleware --> GitHub["/api/github/*"]
 
     Analyze --> AIService["aiService.js\n(Gemini / Groq / Mock Fallback)"]
-    Mock --> MockStore["mockStore.js\n(In-Memory TTL + @faker-js/faker)"]
+    Mock --> MockStore["mockStore.js\n(In-memory TTL and native generators)"]
     GitHub --> GitHubService["githubService.js\n(Public REST Tree & File Fetcher)"]
 ```
 
@@ -41,13 +41,14 @@ All `4xx` and `5xx` responses follow a uniform JSON envelope:
 
 ### `GET /api/health`
 
-Returns server readiness and active AI mode (never exposes API keys).
+Returns server health, configured mode and analysis readiness. A healthy server can still report `analysisAvailable: false` when live mode is selected. The UI then displays “Live AI unavailable”.
 
 ```json
 {
   "success": true,
   "status": "ok",
   "mockMode": true,
+  "analysisAvailable": true,
   "provider": "gemini",
   "uptimeSeconds": 42
 }
@@ -112,7 +113,7 @@ Handles Modules 1, 2, 3, and 4 via a unified payload contract.
     }
     ```
   - **Response (`201 Created`):** `{ "success": true, "endpointId": "abc123", "url": "/api/mock/live/abc123", "expiresAt": "ISO-8601" }`
-- **`ALL /api/mock/live/:endpointId`** — Waits `delayMs`, increments hit counter, and returns dynamic `@faker-js/faker` JSON matching the registered schema.
+- **`ALL /api/mock/live/:endpointId`** — Waits `delayMs`, increments hit counter, and returns dynamically generated JSON matching the registered schema.
 - **`POST /api/mock/validate`** — Validates a sample response payload against a registered schema and returns field-level type mismatches and latency metrics.
 - **`DELETE /api/mock/:endpointId`** — Removes a registered mock endpoint early.
 
@@ -149,17 +150,19 @@ Handles Modules 1, 2, 3, and 4 via a unified payload contract.
 
 ## 4. Reliability, Security & Testing Strategy
 
-- **LLM Output Resilience:** `aiService.js` enforces JSON-mode prompting, strips accidental markdown fences (` ```json `), and falls back to structured markdown wrapping if parsing fails.
+- The client applies a 20-second deadline to analysis and GitHub calls alongside cancellation on edits or navigation. Mock endpoint calls use a separate 10-second deadline.
 - **Rate Limiting & Payload Caps:** `express.json({ limit: '100kb' })` plus `express-rate-limit` on `/api/*` routes.
-- **Automated Testing:** Vitest with Node HTTP objects exercises the Express middleware without opening a port. `DEVPULSE_TEST_TRANSPORT=http npm test` selects real TCP where listeners are permitted. Current coverage includes health, both implemented analyzer modules, input validation, payload limits, CORS and rate limits. The remaining modules and GitHub/mock-server route suites follow their implementation parts.
+- **Automated Testing:** Vitest with Node HTTP objects exercises the Express middleware without opening a port. `DEVPULSE_TEST_TRANSPORT=http npm test` selects real TCP where listeners are permitted. Tests cover health, all four analyzers, input validation, payload limits, CORS, rate limits, GitHub and temporary endpoints.
 
 The server loads `server/.env` before root `.env`, preserving values already set in the process. `CLIENT_ORIGIN` and `RATE_LIMIT_MAX` take precedence over the supported legacy aliases `CLIENT_URL` and `RATE_LIMIT_MAX_REQUESTS`. Invalid environment values fail at application startup. CORS rejects unmatched browser origins with `403 FORBIDDEN`, JSON payloads above 100 KB return `413 INVALID_INPUT`, unsupported request encodings return `415 INVALID_INPUT`, and rate limiting returns `429 RATE_LIMITED` with retry headers. Rate limiting is scoped to `/api` and preflight requests do not consume quota.
 
 All five module interfaces are implemented. The four analyzer modules have deterministic mock behavior. Live adapters are unavailable and return `503 UPSTREAM_ERROR`. Provider headers accept `gemini` and `groq`. The browser stores optional BYOK values in session storage and sends them only to the server. The server does not persist or echo those values. The resume matcher requires `secondaryInput` containing the job description.
 
-GitHub calls use only `https://api.github.com`, reject redirects and non-public metadata, time out after 10 seconds, and cap response streams. Tree responses include `success`, `mocked`, `name`, `description`, `stars`, `defaultBranch`, `language`, `tree` and `truncated`. They retain at most 100 entries and 22,000 serialized characters of paths. File responses contain `success`, `path`, `content` and `bytes`, with a 50 KiB UTF-8 content limit. Binary files and invalid paths are rejected. Upstream failures map to `502 UPSTREAM_ERROR` and missing repositories/files map to 404. Sample repository data is local and explicitly marked as mocked.
+Overlapping requests for the same repository share one metadata read within the GitHub service. Both success and failure clear the pending entry, so the next batch rechecks visibility. GitHub calls use only `https://api.github.com`, reject redirects and non-public metadata, time out after 10 seconds, and cap response streams. Tree responses include `success`, `mocked`, `name`, `description`, `stars`, `defaultBranch`, `language`, `tree` and `truncated`. They retain at most 100 entries and 22,000 serialized characters of paths. File responses contain `success`, `path`, `content` and `bytes`, with a 50 KiB UTF-8 content limit. Binary files and invalid paths are rejected. Upstream failures map to `502 UPSTREAM_ERROR` and missing repositories/files map to 404. Sample repository data is local and explicitly marked as mocked.
 
-Mock schemas use a flat shorthand with 1–50 fields. Supported tokens are `uuid`, `fullName`, `email`, `string`, `number`, `boolean` and `date`, or nonempty enums of up to 30 string/number/boolean values. UUID generation and validation use version 4. Nested schemas and prototype-related field names are rejected. `count` is 1–100, methods are GET/POST/PUT/PATCH/DELETE, and status codes are 200–599 except 204/205/304, which cannot carry the JSON body. Live responses are always arrays, including count 1. Each call increments the hit count after its delay and re-checks expiry/deletion. `X-Mock-Hits` and `X-Mock-Latency-Ms` are exposed through CORS. TTL cleanup occurs on store access or registration, with no background timer. Restarting the server clears all endpoints.
+Mock schemas use a flat shorthand with 1–50 fields. Supported tokens are `uuid`, `fullName`, `email`, `string`, `number`, `boolean` and `date`, or nonempty enums of up to 30 string/number/boolean values. UUID generation and validation use version 4. Nested schemas and prototype-related field names are rejected. `count` is 1–100, methods are GET/POST/PUT/PATCH/DELETE, and status codes are 200–599 except 204/205/304, which cannot carry the JSON body. Live responses are always arrays, including count 1. Each call increments the hit count after its delay and re-checks expiry/deletion. `X-Mock-Hits` and `X-Mock-Latency-Ms` are exposed through CORS. Reads check only the requested ID for expiry. Registration prunes expired entries before enforcing capacity. Restarting the server clears all endpoints.
+
+Registration returns `400 INVALID_INPUT` if the largest possible generated array would exceed 100 KiB when submitted for validation. The estimate includes the endpoint ID, compact JSON syntax, UTF-8 encoding and escaped values. A request body already exceeding 100 KiB returns 413.
 
 `POST /api/mock/validate` accepts `{ endpointId, payload }` and returns `{ success, valid, mismatches, latencyMs, hits }`. Payloads must be arrays of the registered count. Missing fields, extra fields, type/format mismatches and invalid enum members are reported with paths. Reports are bounded to 200 mismatches. IDs are random UUIDs. These temporary endpoints have no user accounts or persistence and are intended for local development. Metadata and registry state are process-local.
 

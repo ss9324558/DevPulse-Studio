@@ -9,6 +9,29 @@ const validate = (app, endpointId, payload) =>
   request(app, { method: 'POST', path: '/api/mock/validate', body: { endpointId, payload } })
 
 describe('temporary mock endpoints', () => {
+  it('allows an exact 100 KiB validation request and rejects larger worst cases', async () => {
+    const app = createApp({ env: {} })
+    const schema = { id: 'uuid', ['k'.repeat(60)]: ['界'.repeat(200)], quote: ['"'.repeat(166)] }
+    const config = { name: 'boundary', count: 97, schema }
+    const registration = await register(app, config)
+    expect(registration.status).toBe(201)
+    const { endpointId, url } = registration.body
+    const live = await request(app, { path: url })
+    expect(live.status).toBe(200)
+    expect(Buffer.byteLength(JSON.stringify({ endpointId, payload: live.body }))).toBe(102400)
+    expect((await validate(app, endpointId, live.body)).body.valid).toBe(true)
+
+    schema.quote = ['short', '"'.repeat(166) + 'x']
+    const rejected = await register(app, config)
+    expect(rejected.status).toBe(400)
+    expect(rejected.body.error.message).toContain('100 KiB')
+  })
+  it('rejects generated UUID arrays too large to validate before reserving capacity', async () => {
+    const app = createApp({ env: {}, mockStore: createMockStore({ capacity: 1 }) })
+    const schema = Object.fromEntries(Array.from({ length: 40 }, (_, i) => ['field' + i, 'uuid']))
+    expect((await register(app, { name: 'orders', count: 100, schema })).status).toBe(400)
+    expect((await register(app)).status).toBe(201)
+  })
   it('registers, generates, validates, counts hits, and deletes', async () => {
     const app = createApp({ env: {} })
     const registration = await register(app)
@@ -44,6 +67,22 @@ describe('temporary mock endpoints', () => {
     now = 101
     expect((await request(app, { path: first.body.url })).status).toBe(404)
     expect((await register(app)).status).toBe(201)
+  })
+  it('reclaims unvisited expired endpoints and checks expiry again after delay', async () => {
+    let now = 0
+    const store = createMockStore({
+      capacity: 1,
+      ttlMs: 10,
+      clock: () => now,
+      sleep: async (ms) => {
+        now += ms
+      },
+    })
+    store.register(mockSchemaSample)
+    now = 10
+    const { endpointId } = store.register({ ...mockSchemaSample, delayMs: 10 })
+    await expect(store.invoke(endpointId, 'GET')).rejects.toMatchObject({ status: 404 })
+    expect(store.register(mockSchemaSample).success).toBe(true)
   })
   it('clamps latency and re-checks deletion after an in-flight delay', async () => {
     const delays = []

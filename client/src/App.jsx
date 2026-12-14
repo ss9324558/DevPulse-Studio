@@ -16,7 +16,9 @@ function Dashboard() {
     setApiStatus('checking')
     health()
       .then((data) => {
-        if (active) setApiStatus(data.mockMode ? 'mock' : 'live')
+        if (!active) return
+        if (data.mockMode) setApiStatus('mock')
+        else setApiStatus(data.analysisAvailable ? 'live' : 'unavailable')
       })
       .catch(() => {
         if (active) setApiStatus('offline')
@@ -31,6 +33,7 @@ function Dashboard() {
     offline: 'API offline',
     mock: 'Mock mode',
     live: 'Live mode',
+    unavailable: 'Live AI unavailable',
   }[apiStatus]
   return (
     <div className="app-shell">

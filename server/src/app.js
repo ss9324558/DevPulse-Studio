@@ -1,6 +1,7 @@
 import cors from 'cors'
 import express from 'express'
 import rateLimit from 'express-rate-limit'
+import { REQUEST_LIMIT_BYTES } from '../../shared/limits.js'
 import { analyze, validateAnalysis } from './services/aiService.js'
 import { readConfig } from './config.js'
 import { errorBody, errorHandler, errorResponse } from './middleware/errors.js'
@@ -42,7 +43,7 @@ export function createApp({
       message: errorBody('RATE_LIMITED', 'Too many requests, please try again later'),
     }),
   )
-  app.use(express.json({ limit: '100kb' }))
+  app.use(express.json({ limit: REQUEST_LIMIT_BYTES }))
   app.use('/api/github', githubRouter({ fetchImpl, token: env.GITHUB_TOKEN }))
   app.use('/api/mock', mockRouter(mockStore))
 
@@ -51,6 +52,7 @@ export function createApp({
       success: true,
       status: 'ok',
       mockMode,
+      analysisAvailable: mockMode,
       provider,
       uptimeSeconds: Math.round(process.uptime()),
     }),

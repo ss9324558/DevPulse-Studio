@@ -130,3 +130,47 @@ Final static checks parsed both local TOML templates successfully, passed JavaSc
 Installed cached Prettier 3.9.6 as a root development dependency. Added `.prettierrc.json`, `.prettierignore`, `.editorconfig`, `npm run format` and `npm run format:check`. The style uses two-space indentation, single-quoted JavaScript strings, no optional semicolons, trailing commas and a 100-column target. Formatted supported source, test, script, style, JSON, HTML and documentation files. Dependency caches, generated artifacts, environment files and the generated lockfile are excluded from formatter writes.
 
 `node scripts/restore-npm-cache.cjs /home/suraj-singh/.npm` restored 274 verified archives and 245 metadata entries. `npm install --offline --ignore-scripts --no-audit --no-fund` installed the formatter successfully. `npm run format` completed, and `npm run format:check` reported that all matched files follow the configuration. `npm run verify` passed all 92 tests across nine files and built all 41 Vite modules. `npm run codegraph` again reported 28 nodes, 39 local imports and zero unresolved imports. Both working-tree and staged `git diff --check` passed. No application features were intentionally changed in this formatting pass.
+
+### 2026-12-14 — logic and scaling review
+
+- `npm run verify` passed 92 tests in nine files and the Vite production build (41 modules). `npm run format:check` passed.
+- An inline `node --input-type=module` check used the existing in-process HTTP helper. A mock with 100 rows and 40 UUID fields registered with 201 and returned its generated array with 200. Posting that array with its endpoint ID to validation produced a 195,265-byte JSON body and returned 413 INVALID_INPUT.
+- An isolated React server-render check of `RepoPanel` rendered an empty tree successfully. An object in place of the tree and an array containing a null entry each threw during render. This check used the actual component with its network and sample imports stubbed.
+- The next iteration in `docs/build-progress.md` lists proposed fixes, regression checks and load measurements. This review measured no production latency or throughput.
+
+### 2026-12-14 — reliability fixes and scaling checks
+
+- `npm test` reproduced the README editor crash in the new regression test before the fix. The next run passed 93 tests. Adding the mock contract checks exposed two oversized registrations and a stale verdict. After the fixes all 96 tests passed, including a 102,400-byte validation round trip with a long key, Unicode, escaped quotes and UUIDs.
+- `npm run verify` passed 101 tests in ten files and built 43 Vite modules. Tests covered combined deadlines and cancellation, navigation, retry, live analysis availability and expiry after an in-flight delay. Five simultaneous file reads used six injected upstream requests, one for metadata and five for content. The next batch checked visibility again.
+- `npm run codegraph` reported 30 nodes, 44 local imports and zero unresolved imports.
+- An inline Node check timed 20,000 single-field validations after 2,000 warmups for each registry size. At 1, 50 and 100 entries the observed means were 1.40, 4.42 and 9.18 microseconds before changing lookup and field handling, then 1.64, 1.17 and 0.94 microseconds. Reads now check one endpoint's expiry. Registration still scans the bounded map. The store reuses field definitions across rows.
+
+#### Local generation benchmark
+
+`npm run benchmark:mock` ran before the store changes, after the lookup and field changes, and after simplifying row generation. Each run exercised 1, 50 and 100 active endpoints, 1 and 20 callers, delays of 0 and 5 ms, and three schemas. Each case targeted one endpoint and checked all 100 hit numbers plus validation of the final response. All 3,600 calls in the final run completed with exact hit counts and zero unexpected errors. Process heap after endpoint removal and garbage collection ranged from 4.73 to 4.95 MiB.
+
+The table shows the final run at 100 endpoints with 20 callers. Times cover store invocation including the delay. HTTP, JSON serialization, validation and the rate limiter are outside the timed section.
+
+| Schema                  | Delay (ms) | p50 (ms) | p95 (ms) | Calls/s | Heap after cleanup (MiB) |
+| ----------------------- | ---------: | -------: | -------: | ------: | -----------------------: |
+| Sample users            |          0 |     1.65 |     2.23 |  10,913 |                     4.87 |
+| Sample users            |          5 |     5.23 |     6.16 |   3,187 |                     4.87 |
+| 100 rows × 50 numbers   |          0 |    25.63 |    35.51 |     686 |                     4.89 |
+| 100 rows × 50 numbers   |          5 |    36.18 |    45.04 |     536 |                     4.91 |
+| 100 KiB validation body |          0 |     3.45 |     9.77 |   3,690 |                     4.94 |
+| 100 KiB validation body |          5 |     7.14 |    10.39 |   2,531 |                     4.94 |
+
+Timings varied across runs. For 100 rows × 50 numbers, 100 endpoints, 20 callers and zero configured delay, p95 was 28.12, 53.95 and 35.51 ms respectively. A consistent end-to-end speedup and production capacity remain unverified.
+
+#### Demo rehearsal and environment limits
+
+- `DEVPULSE_TEST_TRANSPORT=http npm test` passed 42 tests and failed 59 at local listener startup with `listen EPERM`. Chrome failed to start under the workspace socket restrictions. Headless Firefox exited with signal 11. Browser rendering and printed PDF appearance remain unverified.
+- An inline `node --input-type=module` rehearsal loaded the Vite production bundle in jsdom and routed fetch calls through the Express test helper. The first attempt queried the settings dialog before React rendered it. After waiting for UI updates, the rehearsal passed keyboard focus wrapping and restoration, both handoffs, analysis, README filename and Markdown contents, print dispatch, resume matching, and registration, generation, validation, mismatch reporting and deletion for a 5,000-value response.
+
+### 2026-12-14 — developer workflow assessment
+
+Two inline `node --input-type=module` checks used the existing Express request helper with local fixtures. The generated users array passed validation. Removing one email and changing another user's role to an unsupported value produced mismatches at `$[1].email` and `$[2].role`.
+
+The current flat array contract required wrapping the actual health and mock registration responses in one-element arrays. The schema could not represent the nested `sections` in a log analysis response. With the previous health fields as the expected schema, strict validation flagged the newly added `analysisAvailable` field as extra. A separate simulated change of `mockMode` from boolean to string produced a type mismatch.
+
+The log analyzer returned the same missing-value patch template for the observed listener permission error and the README tree filter error. These are local workflow checks. Developer adoption and time saved have yet to be measured.

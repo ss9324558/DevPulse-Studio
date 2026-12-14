@@ -4,7 +4,7 @@ Work proceeds through the agreed parts in order. Source already in the repositor
 
 | Part | Deliverable                 | Current status                                             | Acceptance check                                                                                          |
 | ---- | --------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 0    | Install and verify baseline | Verified with recovered offline cache and in-process tests | Clean offline install, 92 passing tests, production build                                                 |
+| 0    | Install and verify baseline | Verified with recovered offline cache and in-process tests | Clean offline install, 101 passing tests, production build                                                |
 | 1    | Backend foundation          | Implemented and verified in process                        | Health, JSON errors, payload cap, CORS, structured rate limit errors                                      |
 | 2    | AI orchestration            | Implemented and verified in process                        | Contract validation, deterministic mock mode, BYOK/provider headers, unavailable live adapter             |
 | 3    | Shared frontend shell       | Implemented, tested in jsdom                               | Draft persistence, navigation, health retry, accurate mode indicator and stale-request protection         |
@@ -25,3 +25,13 @@ The original DNS/cache blocker was resolved for local installation by rebuilding
 The sandbox still blocks TCP listeners. Tests exercise actual Express middleware through Node HTTP objects in process and client interactions in jsdom. Optional TCP transport, a real browser, PDF appearance and live GitHub traffic remain unverified. The Vite production build passes. Live AI adapters and external MCP servers remain unavailable as documented.
 
 The remaining implementation parts have landed. Full Mermaid.js and Faker packages could not be installed from the available cache. Generated diagrams use a safe LR/TD SVG preview with source fallback, and sample data uses native crypto-based generators. These substitutions preserve the offline workflows but do not provide the full libraries' capabilities. Official event submission criteria still need verification against the organizer's instructions before claiming submission readiness.
+
+## Reliability and scaling iteration
+
+1. **README editor** — The picker checks tree shape and file paths, ignores invalid entries and preserves editable free text. The regression test covers recovery after correcting the metadata.
+2. **API Mocker** — Registration checks the maximum serialized validation request. Tests cover the exact 100 KiB boundary and oversized output. Editing a sample clears its verdict and invalidates pending validation.
+3. **Requests and readiness** — Client cancellation and the deadline work together. Tests cover a stalled analysis, navigation, retry and the unavailable live mode.
+4. **GitHub** — A service-local map shares pending metadata reads. Tests cover five overlapping file reads, repository separation, visibility changes and retry after failure.
+5. **Scale and demo** — `npm run benchmark:mock` exercises 36 cases. The production bundle passed an in-process jsdom rehearsal with Express. TCP, browser rendering and visual PDF checks remain blocked in this environment. See [observed results](../codex_evidence.md).
+
+The registry retains its 100-endpoint cap. Reads check one ID and registration reclaims expired slots. Generation performs one assignment per output field. Multiple server replicas would require shared endpoint state, atomic hit counts and a shared rate-limit policy.

@@ -33,7 +33,9 @@ describe('analysis orchestration', () => {
   })
 
   it('returns 503 when a live adapter is unavailable', async () => {
-    const result = await send(createApp({ env: { USE_MOCK_AI: 'false' } }))
+    const app = createApp({ env: { USE_MOCK_AI: 'false' } })
+    expect((await request(app)).body).toMatchObject({ mockMode: false, analysisAvailable: false })
+    const result = await send(app)
     expect(result.status).toBe(503)
     expect(result.body.error.code).toBe('UPSTREAM_ERROR')
   })
