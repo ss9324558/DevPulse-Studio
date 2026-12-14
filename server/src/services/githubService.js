@@ -58,7 +58,7 @@ async function boundedJson(response, maximum) {
 
 export function createGithubService({ fetchImpl = globalThis.fetch, token } = {}) {
   const pendingMetadata = new Map()
-  async function fetchJson(path, maximum = 2_000_000) {
+  async function fetchJson(path, maximum = 2_000_000, paginated = false) {
     try {
       const response = await fetchImpl(`https://api.github.com${path}`, {
         headers: {
@@ -72,13 +72,19 @@ export function createGithubService({ fetchImpl = globalThis.fetch, token } = {}
       })
       if (response.status === 404) {
         await response.body?.cancel()
-        throw new ServiceError(404, 'NOT_FOUND', 'Public GitHub repository or file was not found')
+        throw new ServiceError(
+          404,
+          'NOT_FOUND',
+          'Public GitHub repository, file or pull request was not found',
+        )
       }
       if (!response.ok) {
         await response.body?.cancel()
         throw upstream()
       }
-      return await boundedJson(response, maximum)
+      const data = await boundedJson(response, maximum)
+      if (paginated) return { data, hasNext: /rel="next"/.test(response.headers.get('link') || '') }
+      return data
     } catch (error) {
       if (error instanceof ServiceError) throw error
       throw upstream()
@@ -101,6 +107,40 @@ export function createGithubService({ fetchImpl = globalThis.fetch, token } = {}
     return pending
   }
   return {
+    async pullFiles(pullUrl, page = '1') {
+      const match =
+        typeof pullUrl === 'string' &&
+        pullUrl.match(
+          /^(https:\/\/github\.com\/[^/]+\/[^/]+)\/pull\/([1-9]\d{0,9})(?:\/files)?\/?$/,
+        )
+      if (!match) throw invalid('Enter a public GitHub pull request URL ending in /pull/123.')
+      if (typeof page !== 'string' || !/^(?:[1-9]|[12]\d|30)$/.test(page))
+        throw invalid('page must be an integer between 1 and 30')
+      const { owner, repo } = parseRepository(match[1])
+      const number = Number(match[2])
+      await metadata(owner, repo)
+      const path =
+        '/repos/' + owner + '/' + repo + '/pulls/' + number + '/files?per_page=100&page=' + page
+      const { data, hasNext } = await fetchJson(path, 2_000_000, true)
+      if (!Array.isArray(data) || data.length > 100) throw upstream()
+      const files = data.map((item) => {
+        if (!isRepositoryPath(item?.filename) || typeof item.status !== 'string') throw upstream()
+        const file = { path: item.filename, status: item.status }
+        if (item.status === 'renamed') {
+          if (!isRepositoryPath(item.previous_filename)) throw upstream()
+          file.previousPath = item.previous_filename
+        }
+        return file
+      })
+      return {
+        success: true,
+        repository: owner + '/' + repo,
+        number,
+        files,
+        nextPage: hasNext && Number(page) < 30 ? Number(page) + 1 : null,
+        limitReached: page === '30' && data.length === 100,
+      }
+    },
     async tree(repoUrl) {
       const { owner, repo } = parseRepository(repoUrl)
       const meta = await metadata(owner, repo)

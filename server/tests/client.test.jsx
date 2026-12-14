@@ -29,6 +29,65 @@ const result = {
 }
 
 describe('developer workspace UI', () => {
+  it('groups a local file and only transfers the selected error to the log editor', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('Log Analyzer')
+    fireEvent.click(screen.getByText('Group repeated errors in a local log file'))
+    const text = 'Error: listen EPERM requestId=one\nError: listen EPERM requestId=two'
+    const input = screen.getByLabelText('Text log up to 1 MiB')
+    fireEvent.change(input, { target: { files: [{ size: text.length, text: async () => text }] } })
+    await screen.findByText(/2 error lines/)
+    click('Replace input with line 1')
+    expect(screen.getByLabelText('Log or stack trace *').value).toBe(text.split('\n')[0])
+    expect(analyze).not.toHaveBeenCalled()
+    expect(api).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { files: [{ size: 1024 * 1024 + 1 }] } })
+    expect(screen.getByRole('alert').textContent).toContain('1 MiB')
+  })
+  it('combines pull request pages, clears stale data on edits and supports an offline example', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    const pull = { repository: 'example/project', number: 1 }
+    api
+      .mockResolvedValueOnce({
+        ...pull,
+        files: [{ path: 'api.js', status: 'modified' }],
+        nextPage: 2,
+      })
+      .mockResolvedValueOnce({
+        ...pull,
+        files: [{ path: 'orders.js', status: 'modified' }],
+        nextPage: null,
+      })
+    render(<App />)
+    click('Change Impact')
+    click('Load sample data')
+    click('Load sample changes')
+    expect(screen.getByText('Outside the map (1)')).toBeTruthy()
+    expect(api).not.toHaveBeenCalled()
+    const input = screen.getByLabelText('Public GitHub pull request')
+    fireEvent.change(input, { target: { value: 'https://github.com/example/project/pull/1' } })
+    click('Fetch changed files')
+    await screen.findByText(/Open an import map for this repository/)
+    const graph = {
+      nodes: ['api.js', 'orders.js', 'profile.js', 'app.js', 'main.js'],
+      edges: [
+        ['orders.js', 'api.js'],
+        ['profile.js', 'api.js'],
+        ['app.js', 'orders.js'],
+        ['main.js', 'app.js'],
+      ].map(([from, to]) => ({ from, to })),
+    }
+    fireEvent.change(screen.getByLabelText('Local import map'), {
+      target: { files: [{ size: 500, text: async () => JSON.stringify(graph) }] },
+    })
+    await screen.findByText('Other affected files (4)')
+    click('Load more files')
+    await screen.findByText('Other affected files (3)')
+    expect(api.mock.calls[1][0]).toContain('page=2')
+    fireEvent.change(input, { target: { value: '' } })
+    expect(screen.queryByText('Other affected files (3)')).toBeNull()
+  })
   it('compares locally, invalidates edited results and transfers a masked baseline on confirmation', async () => {
     health.mockResolvedValue({ mockMode: true })
     render(<App />)

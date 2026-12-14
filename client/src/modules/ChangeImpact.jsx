@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
 import { buildGraph, impactOf } from '../../../shared/impact.js'
 import { modules } from '../../../shared/samples.js'
+import { PullRequest } from './PullRequest.jsx'
 
-const sample = {
+const sample = buildGraph({
   nodes: ['api.js', 'orders.js', 'profile.js', 'dashboard.jsx', 'main.jsx'],
   edges: [
     { from: 'orders.js', to: 'api.js' },
@@ -11,16 +12,16 @@ const sample = {
     { from: 'dashboard.jsx', to: 'profile.js' },
     { from: 'main.jsx', to: 'dashboard.jsx' },
   ],
-}
+})
 
 export function ChangeImpact() {
   const [graph, setGraph] = useState(null)
   const [file, setFile] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  function load(data) {
-    setGraph(buildGraph(data))
-    setFile(data.nodes[0])
+  function load(nextGraph) {
+    setGraph(nextGraph)
+    setFile(nextGraph.imports.keys().next().value)
     setError('')
   }
   async function readGraph(event) {
@@ -30,7 +31,7 @@ export function ChangeImpact() {
     setLoading(true)
     try {
       if (selected.size > 5 * 1024 * 1024) throw new Error('Choose a graph up to 5 MiB.')
-      load(JSON.parse(await selected.text()))
+      load(buildGraph(JSON.parse(await selected.text())))
     } catch (cause) {
       setGraph(null)
       setError(cause instanceof SyntaxError ? 'Choose a valid codegraph JSON file.' : cause.message)
@@ -47,6 +48,7 @@ export function ChangeImpact() {
           Load sample data
         </button>
       </div>
+      <PullRequest graph={graph} sampleGraph={graph === sample} onSelect={setFile} />
       <div className="panel">
         <label>
           Local import map

@@ -19,6 +19,68 @@ const filePath = (path = 'src/index.js') =>
   `/api/github/file?repoUrl=${encodeURIComponent(repo)}&path=${encodeURIComponent(path)}`
 
 describe('public GitHub integration', () => {
+  it('retrieves public pull paths, keeps renames and requests subsequent pages using the fixed host', async () => {
+    const first = json([
+      { filename: 'next.js', previous_filename: 'old.js', status: 'renamed', patch: 'ignored' },
+    ])
+    first.headers.set('link', '<https://api.github.com/next>; rel="next"')
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json(meta))
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(json(meta))
+      .mockResolvedValueOnce(json([{ filename: 'removed.js', status: 'removed' }]))
+    const app = createApp({ env: {}, fetchImpl })
+    const path = '/api/github/pull-files?pullUrl=' + encodeURIComponent(repo + '/pull/7/files')
+    const result = await request(app, { path })
+    expect(result.status).toBe(200)
+    expect(result.body).toMatchObject({ repository: 'example/project', number: 7, nextPage: 2 })
+    expect(result.body.files).toEqual([
+      { path: 'next.js', previousPath: 'old.js', status: 'renamed' },
+    ])
+    const second = await request(app, { path: path + '&page=2' })
+    expect(second.body.nextPage).toBeNull()
+    expect(fetchImpl.mock.calls[3][0]).toBe(
+      'https://api.github.com/repos/example/project/pulls/7/files?per_page=100&page=2',
+    )
+  })
+  it('rejects invalid pull request URLs and out-of-range pages before fetching', async () => {
+    const fetchImpl = vi.fn()
+    const app = createApp({ env: {}, fetchImpl })
+    for (const url of [
+      repo,
+      repo + '/pull/0',
+      repo + '/pull/2?query=yes',
+      'https://example.org/a/b/pull/1',
+    ]) {
+      const path = '/api/github/pull-files?pullUrl=' + encodeURIComponent(url)
+      expect((await request(app, { path })).status).toBe(400)
+    }
+    expect(
+      (
+        await request(app, {
+          path:
+            '/api/github/pull-files?pullUrl=' + encodeURIComponent(repo + '/pull/2') + '&page=31',
+        })
+      ).status,
+    ).toBe(400)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+  it('checks visibility and handles unknown pull requests and malformed file records', async () => {
+    const path = '/api/github/pull-files?pullUrl=' + encodeURIComponent(repo + '/pull/5')
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json({ ...meta, private: true }))
+      .mockResolvedValueOnce(json(meta))
+      .mockResolvedValueOnce(json({}, 404))
+      .mockResolvedValueOnce(json(meta))
+      .mockResolvedValueOnce(json([{ status: 'renamed', filename: 'x.js' }]))
+    const app = createApp({ env: {}, fetchImpl })
+    expect((await request(app, { path })).status).toBe(502)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect((await request(app, { path })).status).toBe(404)
+    expect((await request(app, { path })).status).toBe(502)
+  })
   it('shares overlapping metadata reads and rechecks visibility on the next batch', async () => {
     const metadata = Promise.withResolvers()
     const fetchImpl = vi.fn(async (url) => {

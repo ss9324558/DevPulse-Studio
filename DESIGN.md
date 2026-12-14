@@ -153,6 +153,14 @@ API Compatibility opens by default. The browser parses two JSON texts of up to 1
 
 Change Impact accepts a local JSON import map up to 5 MiB with up to 10,000 nodes and 50,000 edges. Forward and reverse adjacency sets support iterative breadth-first traversal in O(V + E) time. Files reachable in both directions share a cycle with the selection. The static scanner recognizes relative JS and TS imports with common extensions. Aliases, computed imports, runtime dispatch and nonliteral dependencies can leave gaps.
 
+### Pull request impact and repeated errors
+
+`GET /api/github/pull-files?pullUrl=https://github.com/owner/repository/pull/123&page=1` checks repository visibility and returns `success`, `repository`, `number`, `files`, `nextPage` and `limitReached`. Each entry contains `path`, `status` and, for renames, `previousPath`. The server discards patches. The optional page number spans 1–30. Each request retrieves up to 100 files with a 2 MB upstream response cap. The client indicates partial results when more pages are available. See the [GitHub pull request files API](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files).
+
+Change Impact matches both sides of a rename against local paths. A single breadth-first traversal from all matched files follows reverse imports. The affected set excludes changed files and counts each importer once. Path matching cannot confirm the repository revision. The user supplies a matching graph.
+
+Log Analyzer groups recognized error lines with a map and retains a frequency ranking of up to ten groups. It ignores stack frames beginning with `at`, normalizes leading ISO timestamps, request or trace IDs and UUIDs, and extracts `message` or `msg` from structured records. Ties favor the earliest occurrence. The file picker works locally up to 1 MiB. Analyzing the editor submits its contents under the existing 30,000-character limit. The report uses counts and source line numbers, and the diagnosis follows the leading group.
+
 ### Connected Pipelines
 
 1. **Repo-to-Audit Pipeline (`readme-gen` → `code-auditor`):** After generating a `README.md` and architecture diagram in **Module 3**, users can select key source files from the fetched tree and click **"Audit Key Files"** to populate **Module 1** via `WorkspaceContext.transferPayload`.

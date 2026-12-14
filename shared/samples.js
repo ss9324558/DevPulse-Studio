@@ -68,10 +68,15 @@ export const modules = {
   'log-analyzer': {
     label: 'Log Analyzer',
     icon: '⌁',
-    description: 'Find likely failure patterns and review a suggested patch.',
+    description: 'Group repeated errors and investigate the most frequent failure.',
     primaryLabel: 'Log or stack trace',
     placeholder: 'Paste incident logs…',
-    sample: 'Error: connect ETIMEDOUT api.internal\n    at fetchData (src/client.js:42:11)',
+    sample: [
+      '2026-01-10T08:00:00Z Error: connect ETIMEDOUT api.internal requestId=101',
+      '    at fetchData (src/client.js:42:11)',
+      '2026-01-10T08:00:03Z Error: connect ECONNREFUSED localhost:5000',
+      '2026-01-10T08:00:05Z Error: connect ETIMEDOUT api.internal requestId=102',
+    ].join('\n'),
   },
   'readme-gen': {
     label: 'README Generator',

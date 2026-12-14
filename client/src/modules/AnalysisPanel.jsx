@@ -6,6 +6,7 @@ import { useAnalyze } from '../hooks/useAnalyze.js'
 import { InputPanel } from '../components/InputPanel.jsx'
 import { ResultPanel } from '../components/ResultPanel.jsx'
 import { RepoPanel } from './RepoPanel.jsx'
+import { LogGroups } from './LogGroups.jsx'
 export function AnalysisPanel({ module }) {
   const { state, dispatch, transferPayload } = useWorkspace()
   const definition = modules[module]
@@ -72,6 +73,7 @@ export function AnalysisPanel({ module }) {
           </div>
         </div>
       )}
+      {module === 'log-analyzer' && <LogGroups onSelect={(value) => edit('primaryInput', value)} />}
       {module === 'readme-gen' && (
         <RepoPanel
           metadata={draft.secondaryInput}

@@ -602,6 +602,14 @@ summary {
   text-align: left;
   font: 12px monospace;
 }
+.impact-panel .file-list li {
+  overflow-wrap: anywhere;
+  padding: 4px;
+}
+.impact-panel .repo-panel {
+  font-size: 14px;
+  line-height: 1.6;
+}
 .impact-panel .finding {
   min-width: 0;
 }

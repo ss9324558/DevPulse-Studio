@@ -1,3 +1,5 @@
+import { groupLogErrors } from '../../../shared/logs.js'
+
 const MODULES = new Set(['code-auditor', 'log-analyzer', 'readme-gen', 'resume-matcher'])
 const section = (title, severity, content) => ({ title, severity, content })
 const envelope = (module, summary, score, sections, extra = {}) => ({
@@ -71,13 +73,57 @@ function codeAuditResponse(input) {
   )
 }
 
-function logAnalysisResponse(input) {
+function logAnalysisResponse(trace) {
+  const groups = groupLogErrors(trace)
+  const input = groups.top[0]?.message ?? trace
+  const recurrence =
+    groups.count > 1
+      ? [
+          section(
+            'Error frequency',
+            'info',
+            [
+              `${groups.count} error lines in ${groups.distinct} groups. Ranked by frequency, then first occurrence.`,
+              ...groups.top.map(
+                (group) =>
+                  `${group.count}× · first line ${group.firstLine}, last line ${group.lastLine}`,
+              ),
+            ].join('\n\n'),
+          ),
+        ]
+      : []
+  if (/\blisten\b.*\b(?:EPERM|EACCES)\b/i.test(input)) {
+    return envelope(
+      'log-analyzer',
+      'The operating environment denied permission to open a listener.',
+      75,
+      [
+        ...recurrence,
+        section(
+          'Listener permission denied',
+          'high',
+          'Check which interface and port the application requested and whether this runtime allows local listeners.',
+        ),
+        section(
+          'Verification',
+          'info',
+          'Test the route in process, then repeat the HTTP check in a runtime that supports local networking.',
+        ),
+      ],
+    )
+  }
   let cause = 'Application error',
     explanation =
       'Capture the first application stack frame, failing input, request identifier and runtime version.'
   let patch =
     'function requireValue(value) {\n  if (value == null) throw new TypeError("Required value is missing")\n  return value\n}'
-  if (/ETIMEDOUT|timeout|timed out/i.test(input)) {
+  if (/\.(?:filter|map|reduce|forEach) is not a function/i.test(input)) {
+    cause = 'Unexpected collection type'
+    explanation =
+      'Inspect the value before the array operation. Check whether a response object wraps the expected list or contains a different shape.'
+    patch =
+      'function requireList(value) {\n  if (!Array.isArray(value)) throw new TypeError("Expected a list")\n  return value\n}'
+  } else if (/ETIMEDOUT|timeout|timed out/i.test(input)) {
     cause = 'Upstream timeout'
     explanation =
       'The dependency did not respond within the deadline. Check service health and timeout budgets before adding bounded retries for idempotent operations.'
@@ -105,6 +151,7 @@ function logAnalysisResponse(input) {
     `${cause} is the leading pattern in this trace. Confirm it with runtime evidence.`,
     cause === 'Application error' ? 40 : 75,
     [
+      ...recurrence,
       section('Likely cause', 'high', explanation),
       section(
         'Safe fix sequence',

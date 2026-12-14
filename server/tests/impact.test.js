@@ -1,5 +1,28 @@
 import { expect, it } from 'vitest'
-import { buildGraph, impactOf } from '../../shared/impact.js'
+import { buildGraph, impactOf, pullImpact } from '../../shared/impact.js'
+
+it('combines renamed and changed files without double counting shared importers or cycles', () => {
+  const graph = buildGraph({
+    nodes: ['old', 'other', 'shared', 'app'],
+    edges: [
+      { from: 'shared', to: 'old' },
+      { from: 'shared', to: 'other' },
+      { from: 'app', to: 'shared' },
+      { from: 'old', to: 'app' },
+    ],
+  })
+  expect(
+    pullImpact(graph, [
+      { path: 'new', previousPath: 'old' },
+      { path: 'other' },
+      { path: 'missing' },
+    ]),
+  ).toEqual({
+    matched: ['old', 'other'],
+    unmatched: ['missing'],
+    affected: ['shared', 'app'],
+  })
+})
 
 it('finds direct and transitive importers once, even across diamonds and cycles', () => {
   const graph = buildGraph({
