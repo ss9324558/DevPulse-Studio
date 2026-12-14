@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { REQUEST_LIMIT_BYTES } from '../../../shared/limits.js'
+import { compareContracts, inferContract, mockShape } from '../../../shared/contracts.js'
 import { ServiceError } from './serviceError.js'
 const invalid = (message) => new ServiceError(400, 'INVALID_INPUT', message)
 // Longest JSON representation each generator can emit under the current schema.
@@ -39,6 +40,28 @@ function validateConfig(body) {
     )
   if (typeof delayMs !== 'number' || !Number.isFinite(delayMs))
     throw invalid('delayMs must be a finite number')
+  const settings = {
+    name: body.name,
+    method,
+    statusCode,
+    delayMs: Math.round(Math.max(0, Math.min(5000, delayMs))),
+  }
+  if (Object.hasOwn(body, 'example')) {
+    if (body.schema !== undefined || body.count !== undefined)
+      throw invalid('Use example alone to define the response shape and array lengths.')
+    if (!isObject(body.example) && !Array.isArray(body.example))
+      throw invalid('example must be a JSON object or array')
+    let contract
+    try {
+      contract = inferContract(body.example)
+    } catch (error) {
+      throw invalid(error.message)
+    }
+    const example = mockShape(body.example)
+    if (jsonBytes({ endpointId: largestValues.uuid, payload: example }) > REQUEST_LIMIT_BYTES)
+      throw invalid('Generated example exceeds the 100 KiB validation limit.')
+    return { ...settings, example, contract }
+  }
   if (
     !isObject(body.schema) ||
     !Object.keys(body.schema).length ||
@@ -72,14 +95,8 @@ function validateConfig(body) {
     throw invalid(
       'Generated data can exceed the 100 KiB validation limit. Reduce count or field sizes.',
     )
-  return {
-    name: body.name,
-    method,
-    count,
-    statusCode,
-    delayMs: Math.round(Math.max(0, Math.min(5000, delayMs))),
-    schema: structuredClone(body.schema),
-  }
+  const schema = structuredClone(body.schema)
+  return { ...settings, count, schema, fields: Object.entries(schema) }
 }
 
 // Native generators keep the demo usable offline. Faker can be substituted at
@@ -140,7 +157,7 @@ export function createMockStore({
         throw new ServiceError(429, 'RATE_LIMITED', 'Maximum active mock endpoints reached')
       const id = randomUUID(),
         expiresAt = now + ttlMs
-      entries.set(id, { ...config, fields: Object.entries(config.schema), expiresAt, hits: 0 })
+      entries.set(id, { ...config, expiresAt, hits: 0 })
       return {
         success: true,
         endpointId: id,
@@ -160,11 +177,13 @@ export function createMockStore({
       if (get(id) !== entry)
         throw new ServiceError(404, 'NOT_FOUND', 'Mock endpoint is unavailable')
       entry.hits += 1
-      const payload = Array.from({ length: entry.count }, () => {
-        const row = {}
-        for (const [key, type] of entry.fields) row[key] = valueFor(type, clock)
-        return row
-      })
+      const payload = entry.contract
+        ? structuredClone(entry.example)
+        : Array.from({ length: entry.count }, () => {
+            const row = {}
+            for (const [key, type] of entry.fields) row[key] = valueFor(type, clock)
+            return row
+          })
       return {
         payload,
         statusCode: entry.statusCode,
@@ -178,6 +197,25 @@ export function createMockStore({
       const entry = get(body.endpointId)
       const start = performance.now(),
         mismatches = []
+      if (entry.contract) {
+        if (!Object.hasOwn(body, 'payload')) throw invalid('payload is required')
+        let current
+        try {
+          current = inferContract(body.payload)
+        } catch (error) {
+          throw invalid(error.message)
+        }
+        const { changes, totals, truncated } = compareContracts(entry.contract, current)
+        return {
+          success: true,
+          valid: totals.breaking === 0,
+          mismatches: changes.filter((change) => change.impact === 'breaking'),
+          warnings: changes.filter((change) => change.impact === 'review'),
+          truncated,
+          latencyMs: Math.round((performance.now() - start) * 1000) / 1000,
+          hits: entry.hits,
+        }
+      }
       const mismatch = (path, expected, value) => {
         if (mismatches.length < 200)
           mismatches.push({

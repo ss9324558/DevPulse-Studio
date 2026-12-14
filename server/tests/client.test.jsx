@@ -29,9 +29,47 @@ const result = {
 }
 
 describe('developer workspace UI', () => {
+  it('compares locally, invalidates edited results and transfers a masked baseline on confirmation', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('Load sample data')
+    click('Compare responses')
+    expect(screen.getByText('$.user.id')).toBeTruthy()
+    expect(screen.getByText('$.orders[*].currency')).toBeTruthy()
+    click('Mock previous response')
+    const config = screen.getByLabelText('JSON configuration *')
+    expect(JSON.parse(config.value).schema).toBeTruthy()
+    click('Use response shape')
+    expect(JSON.parse(config.value).example.user).toEqual({
+      id: 1,
+      name: 'sample',
+      email: 'sample',
+    })
+    expect(api).not.toHaveBeenCalled()
+    click('API Compatibility')
+    fireEvent.change(screen.getByLabelText('Proposed response'), { target: { value: '[' } })
+    expect(screen.queryByText('$.user.id')).toBeNull()
+    click('Compare responses')
+    expect(screen.getByRole('alert').textContent).toContain('Proposed response')
+    click('Clear')
+    expect(screen.getByLabelText('Previous response').value).toBe('')
+    await screen.findAllByText('Mock mode')
+  })
+  it('explores a dependency graph by selecting an importer', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('Change Impact')
+    click('Load sample data')
+    expect(screen.getByText(/Potentially affected files · 4 of 5/)).toBeTruthy()
+    click('dashboard.jsx')
+    expect(screen.getByLabelText('Changed file').value).toBe('dashboard.jsx')
+    expect(screen.getByText(/Potentially affected files · 1 of 5/)).toBeTruthy()
+    await screen.findAllByText('Mock mode')
+  })
   it('shows real health state and preserves drafts across navigation', async () => {
     health.mockResolvedValue({ mockMode: false, analysisAvailable: true })
     render(<App />)
+    click('Code Auditor')
     await screen.findAllByText('Live mode')
     fireEvent.change(screen.getByLabelText('Code or diff *'), { target: { value: 'my draft' } })
     click('Log Analyzer')
@@ -62,6 +100,7 @@ describe('developer workspace UI', () => {
         }),
     )
     render(<App />)
+    click('Code Auditor')
     click('Load sample data')
     click('Analyze input →')
     await screen.findByText('Analyzing input…')
@@ -84,6 +123,7 @@ describe('developer workspace UI', () => {
       },
     })
     render(<App />)
+    click('Code Auditor')
     fireEvent.change(screen.getByLabelText('Code or diff *'), {
       target: { value: 'existing code' },
     })
@@ -212,6 +252,7 @@ describe('developer workspace UI', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     const print = vi.spyOn(window, 'print').mockImplementation(() => {})
     render(<App />)
+    click('Code Auditor')
     click('Load sample data')
     click('Analyze input →')
     await screen.findByText('Review complete')

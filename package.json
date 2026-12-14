@@ -13,6 +13,7 @@
     "build": "npm run build --workspace client",
     "verify": "npm test && npm run build",
     "benchmark:mock": "node --expose-gc scripts/benchmark-mock.mjs",
+    "benchmark:compatibility": "node scripts/benchmark-compatibility.mjs",
     "codegraph": "node scripts/build-codegraph.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

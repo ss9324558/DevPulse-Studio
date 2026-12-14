@@ -1,15 +1,18 @@
-import { readdir, readFile, mkdir, writeFile, access } from 'node:fs/promises'
-import { resolve, relative, dirname } from 'node:path'
-const root = process.cwd()
+import { readdir, readFile, mkdir, writeFile, stat } from 'node:fs/promises'
+import { resolve, relative, dirname, sep } from 'node:path'
+const root = resolve(process.argv[2] || '.')
+const skip = new Set(['node_modules', 'dist', 'build', 'coverage', 'vendor'])
 const files = []
 async function walk(directory) {
   for (const entry of await readdir(resolve(root, directory), { withFileTypes: true })) {
-    const path = `${directory}/${entry.name}`
+    if (entry.name.startsWith('.') || skip.has(entry.name)) continue
+    const path = directory ? `${directory}/${entry.name}` : entry.name
     if (entry.isDirectory()) await walk(path)
-    else if (entry.isFile() && /\.[cm]?jsx?$/.test(path)) files.push(path)
+    else if (entry.isFile() && /\.[cm]?[jt]sx?$/.test(path)) files.push(path)
   }
 }
-for (const directory of ['client/src', 'server/src', 'shared']) await walk(directory)
+const directories = process.argv[2] ? [''] : ['client/src', 'server/src', 'shared']
+for (const directory of directories) await walk(directory)
 files.sort()
 const edges = [],
   external = new Set(),
@@ -27,12 +30,25 @@ for (const file of files) {
       continue
     }
     let target
-    for (const suffix of ['', '.js', '.jsx', '/index.js']) {
-      const candidate = resolve(dirname(resolve(root, file)), specifier + suffix)
-      if (!candidate.startsWith(root + '/')) continue
+    for (const suffix of [
+      '',
+      '.js',
+      '.jsx',
+      '.ts',
+      '.tsx',
+      '/index.js',
+      '/index.jsx',
+      '/index.ts',
+      '/index.tsx',
+    ]) {
+      const candidate = resolve(
+        dirname(resolve(root, file)),
+        specifier.replace(/\?raw$/, '') + suffix,
+      )
+      if (!candidate.startsWith(root + sep)) continue
       try {
-        await access(candidate)
-        target = relative(root, candidate)
+        if (!(await stat(candidate)).isFile()) continue
+        target = relative(root, candidate).split(sep).join('/')
         break
       } catch {
         /* Try next extension. */
@@ -47,7 +63,7 @@ const ids = new Map(nodes.map((file, index) => [file, `N${index}`]))
 const mermaid =
   [
     'flowchart LR',
-    ...nodes.map((file) => `${ids.get(file)}["${file}"]`),
+    ...nodes.map((file) => `${ids.get(file)}["${file.replace(/["<>\r\n]/g, '_')}"]`),
     ...edges.map((edge) => `${ids.get(edge.from)} --> ${ids.get(edge.to)}`),
   ].join('\n') + '\n'
 await mkdir('.cache', { recursive: true })

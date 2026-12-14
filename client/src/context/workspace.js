@@ -8,7 +8,7 @@ export const blankDraft = () => ({
   requestId: null,
   source: null,
 })
-export const initialWorkspace = { activeModule: 'code-auditor', drafts: {}, pending: null }
+export const initialWorkspace = { activeModule: 'api-compare', drafts: {}, pending: null }
 export function workspaceReducer(state, action) {
   const draft = state.drafts[action.module] || blankDraft()
   const update = (patch) => ({

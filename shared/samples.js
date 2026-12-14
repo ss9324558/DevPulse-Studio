@@ -28,6 +28,28 @@ export const mockSchemaSample = {
 }
 
 export const modules = {
+  'api-compare': {
+    label: 'API Compatibility',
+    icon: '±',
+    description:
+      'Compare two JSON responses to catch changes that could break your client. Both inputs stay in this tab.',
+    sample: JSON.stringify(
+      {
+        user: { id: 101, name: 'Avery', email: 'avery@example.com' },
+        orders: [{ id: 17, total: 49.99 }],
+      },
+      null,
+      2,
+    ),
+    secondarySample: JSON.stringify(
+      {
+        user: { id: '101', fullName: 'Avery' },
+        orders: [{ id: 17, total: 49.99, currency: 'USD' }],
+      },
+      null,
+      2,
+    ),
+  },
   'code-auditor': {
     label: 'Code Auditor',
     icon: '</>',
@@ -37,6 +59,11 @@ export const modules = {
     sample: 'const password = "demo-only"\nfunction render(input) { return eval(input) }',
     safeSample:
       'export function add(a, b) {\n  if (!Number.isFinite(a) || !Number.isFinite(b)) throw new TypeError("Numbers required")\n  return a + b\n}',
+  },
+  'change-impact': {
+    label: 'Change Impact',
+    icon: '↗',
+    description: 'Choose a file to see which modules import it directly or through other files.',
   },
   'log-analyzer': {
     label: 'Log Analyzer',

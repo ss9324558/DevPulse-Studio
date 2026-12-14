@@ -4,7 +4,7 @@ Work proceeds through the agreed parts in order. Source already in the repositor
 
 | Part | Deliverable                 | Current status                                             | Acceptance check                                                                                          |
 | ---- | --------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 0    | Install and verify baseline | Verified with recovered offline cache and in-process tests | Clean offline install, 101 passing tests, production build                                                |
+| 0    | Install and verify baseline | Verified with recovered offline cache and in-process tests | Clean offline install, 161 passing tests, production build                                                |
 | 1    | Backend foundation          | Implemented and verified in process                        | Health, JSON errors, payload cap, CORS, structured rate limit errors                                      |
 | 2    | AI orchestration            | Implemented and verified in process                        | Contract validation, deterministic mock mode, BYOK/provider headers, unavailable live adapter             |
 | 3    | Shared frontend shell       | Implemented, tested in jsdom                               | Draft persistence, navigation, health retry, accurate mode indicator and stale-request protection         |
@@ -35,3 +35,13 @@ The remaining implementation parts have landed. Full Mermaid.js and Faker packag
 5. **Scale and demo** — `npm run benchmark:mock` exercises 36 cases. The production bundle passed an in-process jsdom rehearsal with Express. TCP, browser rendering and visual PDF checks remain blocked in this environment. See [observed results](../codex_evidence.md).
 
 The registry retains its 100-endpoint cap. Reads check one ID and registration reclaims expired slots. Generation performs one assignment per output field. Multiple server replicas would require shared endpoint state, atomic hit counts and a shared rate-limit policy.
+
+## API compatibility and dependency impact
+
+The default API Compatibility view compares two JSON responses locally, infers required fields and types, exports JSON Schema, Markdown and a runnable Node test, and prepares a placeholder example for API Mocker. The existing flat schema mode and the nested example mode have separate validation rules. Change Impact accepts local import maps for JS and TS projects.
+
+The automated checks include 50 synthetic response pairs, an actual log analysis response, an exported Node test with passing and failing inputs, a 10,000-node graph and a production-bundle rehearsal in jsdom. See [the demo walkthrough](../README.md#try-the-comparison-workflow) and [observed results](../codex_evidence.md).
+
+### Remaining developer validation
+
+Have five developers independently compare two response versions, identify the changes that could affect their client and produce a failing regression test. Use equivalent examples for their current workflow and DevPulse, alternating the order. Record time to correct diagnosis, missed changes, false alarms, task completion without assistance and where they got stuck. No participant sessions or time savings have been measured. Real-browser rendering, TCP and PDF appearance remain open.

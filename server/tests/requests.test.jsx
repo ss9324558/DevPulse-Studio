@@ -36,6 +36,7 @@ it('times out a stalled analysis, cancels on navigation and allows a fresh retry
   vi.stubGlobal('fetch', fetch)
   render(<App />)
   await screen.findAllByText('Mock mode')
+  click('Code Auditor')
   click('Load sample data')
   timeout.mockReturnValueOnce(deadline.signal)
   click('Analyze input →')

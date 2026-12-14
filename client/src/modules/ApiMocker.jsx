@@ -3,7 +3,7 @@ import { REQUEST_LIMIT_BYTES } from '../../../shared/limits.js'
 import { API_BASE, api } from '../api.js'
 import { modules } from '../../../shared/samples.js'
 import { InputPanel } from '../components/InputPanel.jsx'
-export function ApiMocker() {
+export function ApiMocker({ pendingMock, dismissMock }) {
   const [config, setConfig] = useState(modules['api-mocker'].sample)
   const [endpoint, setEndpoint] = useState(null)
   const [result, setResult] = useState(null)
@@ -48,7 +48,7 @@ export function ApiMocker() {
         signal: AbortSignal.timeout(10000),
       })
       const payload = await response.json()
-      if (payload.success === false && payload.error) {
+      if (!response.headers.has('x-mock-hits') && payload.success === false && payload.error) {
         if (payload.error.code === 'NOT_FOUND') setEndpoint(null)
         throw new Error(payload.error.message)
       }
@@ -88,10 +88,38 @@ export function ApiMocker() {
       <div className="workspace-grid">
         <form className="panel" onSubmit={register}>
           <h2>Endpoint configuration</h2>
-          <InputPanel label="JSON configuration" value={config} onChange={setConfig} required />
+          {pendingMock && (
+            <div className="notice" role="status">
+              Replace the configuration draft with the previous response shape? Register it to
+              create a new endpoint.
+              <div className="actions">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfig(pendingMock)
+                    dismissMock()
+                  }}
+                >
+                  Use response shape
+                </button>
+                <button type="button" onClick={dismissMock}>
+                  Keep current configuration
+                </button>
+              </div>
+            </div>
+          )}
+          <InputPanel
+            label="JSON configuration"
+            value={config}
+            onChange={setConfig}
+            maxLength={REQUEST_LIMIT_BYTES}
+            required
+          />
           <p className="notice">
-            Flat fields support uuid, fullName, email, string, number, boolean, date, and arrays of
-            enum values. Endpoints expire after 30 minutes.
+            Use a flat schema with uuid, fullName, email, string, number, boolean, date or enum
+            fields. For nested JSON, replace schema and count with an example object or array.
+            Examples use placeholder values. Endpoints expire after 30 minutes.
           </p>
           <button className="primary-button" disabled={busy}>
             Register endpoint
@@ -150,10 +178,18 @@ export function ApiMocker() {
               {validation && (
                 <div role="status">
                   <p>
-                    {validation.valid ? 'Contract passed' : 'Contract mismatches found'} ·{' '}
-                    {validation.latencyMs} ms
+                    {validation.valid
+                      ? validation.warnings?.length
+                        ? 'Contract needs review'
+                        : 'Contract passed'
+                      : 'Contract mismatches found'}{' '}
+                    · {validation.latencyMs} ms
                   </p>
                   <pre>{JSON.stringify(validation.mismatches, null, 2)}</pre>
+                  {!!validation.warnings?.length && (
+                    <pre>{JSON.stringify(validation.warnings, null, 2)}</pre>
+                  )}
+                  {validation.truncated && <p>Showing up to 200 changes.</p>}
                 </div>
               )}
             </>

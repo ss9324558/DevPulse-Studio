@@ -1,6 +1,9 @@
 # DevPulse Studio
 
-DevPulse Studio combines five developer tools in one workspace. The four analysis modules use deterministic mock responses and need no AI credentials. The API mock server generates live temporary endpoints in memory.
+DevPulse Studio helps developers check API changes before merging them. Compare real JSON responses locally, generate a regression test and exercise the old response shape through a temporary mock. The seven tools work without AI credentials.
+
+- API Compatibility detects removed fields, new types and additions in nested JSON. It exports Markdown, JSON Schema and a standalone Node test.
+- Change Impact shows which files import a changed module directly or indirectly and which share a dependency cycle with it.
 
 - Code Auditor checks snippets and diffs for common credential, evaluation, SQL, shell and HTML risk patterns.
 - Log Analyzer identifies timeout, connection, DNS and missing-value patterns and provides patch templates.
@@ -17,6 +20,15 @@ npm run dev
 
 Open `http://localhost:5173`. The API runs at `http://localhost:5000`.
 
+## Try the comparison workflow
+
+1. Open **API Compatibility**, click **Load sample data**, then **Compare responses**. The sample changes the user ID from a number to a string, drops two fields and adds two. Review the highlighted paths and open **Inferred baseline schema**.
+2. Download the regression test. Save a fresh API response as `response.json` next to `compatibility.test.mjs` and run `node --test compatibility.test.mjs` in that directory. Missing required fields and new types fail the test. Additions are allowed.
+3. Choose **Mock previous response** and **Use response shape**. Review the placeholder configuration, register the endpoint, call it and validate. Paste the proposed response in the tester to reproduce the differences. Endpoints expire after 30 minutes.
+4. To explore local dependencies, run `npm run codegraph` in DevPulse, or `npm run codegraph -- /path/to/project` for another JS or TS project. Open **Change Impact**, choose the generated `.cache/codegraph.json` from the DevPulse directory and select a changed file.
+
+The comparison runs in the browser with a 1 MiB limit per input. It infers required fields from all observed objects at each path. A single sample can make optional fields appear required. Empty arrays give no evidence about item types. Array order, length and changes to individual values are outside the comparison. Mock registration and validation each accept up to 100 KiB. The comparison handoff preserves field names and replaces scalar values with placeholders before registration.
+
 ## Verification
 
 ```bash
@@ -24,7 +36,7 @@ npm test
 npm run build
 ```
 
-Run `npm run benchmark:mock` to measure in-process generation at 1, 50 and 100 registered endpoints. It checks hit counts and reports latency, throughput and heap after cleanup.
+Run `npm run benchmark:compatibility` for ten comparisons of two 1 MiB inputs with known changes. Run `npm run benchmark:mock` to measure in-process generation at 1, 50 and 100 registered endpoints. It checks hit counts and reports latency, throughput and heap after cleanup.
 
 Run `npm run format` to apply the shared Prettier style, or `npm run format:check` to check it without changing files. The project uses two-space indentation, single-quoted JavaScript strings, no optional semicolons, and a 100-column target. EditorConfig provides matching editor defaults. Generated artifacts, dependency directories, local environment files and the lockfile are excluded from formatting.
 

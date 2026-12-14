@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-    Client["React 18 + Vite Client\n(Sidebar, 5 Modules, WorkspaceContext)"] -->|JSON + x-user-api-key| Middleware["Express Middleware\n(CORS, Rate Limiter, Validator)"]
+    Client["React 18 + Vite Client\n(Sidebar, 7 Modules, WorkspaceContext)"] -->|JSON + x-user-api-key| Middleware["Express Middleware\n(CORS, Rate Limiter, Validator)"]
     Middleware --> Health["GET /api/health"]
     Middleware --> Analyze["POST /api/analyze"]
     Middleware --> Mock["/api/mock/*"]
@@ -117,6 +117,16 @@ Handles Modules 1, 2, 3, and 4 via a unified payload contract.
 - **`POST /api/mock/validate`** — Validates a sample response payload against a registered schema and returns field-level type mismatches and latency metrics.
 - **`DELETE /api/mock/:endpointId`** — Removes a registered mock endpoint early.
 
+### Nested mock examples
+
+`POST /api/mock/register` also accepts an `example` object or array in place of `schema` and `count`. The method, status, delay, hit count, expiry and deletion rules apply to both modes.
+
+```json
+{ "name": "orders", "method": "GET", "example": { "orders": [{ "id": 1, "total": 1 }] } }
+```
+
+Example mode returns the original structure with string, numeric and boolean placeholders and preserves nulls. The server infers a contract from the example. Validation uses the same comparison as the browser, accepts extra fields and varying array lengths, and returns `warnings` and `truncated` alongside the usual validation result. A check can be valid with warnings, for example when arrays are empty.
+
 ### Module 3 & Cross-Module Link: GitHub Fetcher (`/api/github`)
 
 - **`GET /api/github/tree?repoUrl=https://github.com/owner/repo`**
@@ -131,11 +141,17 @@ Handles Modules 1, 2, 3, and 4 via a unified payload contract.
 
 ### Shared UI & State (`WorkspaceContext`)
 
-- **Sidebar & Header:** Persistent navigation across the 5 modules, live `Mock Mode` / `Live AI` badge, and `SettingsModal` for BYOK configuration.
-- **Standard Module Layout:** Every module provides:
+- **Sidebar & Header:** Persistent navigation across the seven modules, live `Mock Mode` / `Live AI` badge, and `SettingsModal` for BYOK configuration.
+- **Standard Module Layout:** The four analysis modules provide:
   1. **Load Sample Data** button (one-click demo payload).
   2. **Primary / Secondary Input** panels with character count and validation feedback.
   3. **Structured Output** panel with `MarkdownRenderer`, copy-to-clipboard buttons, and error-bounded `MermaidBlock`.
+
+### API Compatibility and Change Impact
+
+API Compatibility opens by default. The browser parses two JSON texts of up to 1 MiB each and a maximum depth of 64. A shared traversal records types and field presence across all objects at the same path. Required fields appear in every observed object there. Missing required fields, reduced required coverage and newly observed types are potential breaks. Added fields are allowed. Narrower observed types, absent optional fields and unknown item shapes warrant review. Reports retain all totals and display up to 200 changes in impact order. The generated Node test embeds the baseline structure and the shared comparison implementation. The downloadable JSON Schema describes the inferred types and required fields.
+
+Change Impact accepts a local JSON import map up to 5 MiB with up to 10,000 nodes and 50,000 edges. Forward and reverse adjacency sets support iterative breadth-first traversal in O(V + E) time. Files reachable in both directions share a cycle with the selection. The static scanner recognizes relative JS and TS imports with common extensions. Aliases, computed imports, runtime dispatch and nonliteral dependencies can leave gaps.
 
 ### Connected Pipelines
 
@@ -156,15 +172,15 @@ Handles Modules 1, 2, 3, and 4 via a unified payload contract.
 
 The server loads `server/.env` before root `.env`, preserving values already set in the process. `CLIENT_ORIGIN` and `RATE_LIMIT_MAX` take precedence over the supported legacy aliases `CLIENT_URL` and `RATE_LIMIT_MAX_REQUESTS`. Invalid environment values fail at application startup. CORS rejects unmatched browser origins with `403 FORBIDDEN`, JSON payloads above 100 KB return `413 INVALID_INPUT`, unsupported request encodings return `415 INVALID_INPUT`, and rate limiting returns `429 RATE_LIMITED` with retry headers. Rate limiting is scoped to `/api` and preflight requests do not consume quota.
 
-All five module interfaces are implemented. The four analyzer modules have deterministic mock behavior. Live adapters are unavailable and return `503 UPSTREAM_ERROR`. Provider headers accept `gemini` and `groq`. The browser stores optional BYOK values in session storage and sends them only to the server. The server does not persist or echo those values. The resume matcher requires `secondaryInput` containing the job description.
+All seven module interfaces are implemented. The four analyzer modules have deterministic mock behavior. Live adapters are unavailable and return `503 UPSTREAM_ERROR`. Provider headers accept `gemini` and `groq`. The browser stores optional BYOK values in session storage and sends them only to the server. The server does not persist or echo those values. The resume matcher requires `secondaryInput` containing the job description.
 
 Overlapping requests for the same repository share one metadata read within the GitHub service. Both success and failure clear the pending entry, so the next batch rechecks visibility. GitHub calls use only `https://api.github.com`, reject redirects and non-public metadata, time out after 10 seconds, and cap response streams. Tree responses include `success`, `mocked`, `name`, `description`, `stars`, `defaultBranch`, `language`, `tree` and `truncated`. They retain at most 100 entries and 22,000 serialized characters of paths. File responses contain `success`, `path`, `content` and `bytes`, with a 50 KiB UTF-8 content limit. Binary files and invalid paths are rejected. Upstream failures map to `502 UPSTREAM_ERROR` and missing repositories/files map to 404. Sample repository data is local and explicitly marked as mocked.
 
-Mock schemas use a flat shorthand with 1–50 fields. Supported tokens are `uuid`, `fullName`, `email`, `string`, `number`, `boolean` and `date`, or nonempty enums of up to 30 string/number/boolean values. UUID generation and validation use version 4. Nested schemas and prototype-related field names are rejected. `count` is 1–100, methods are GET/POST/PUT/PATCH/DELETE, and status codes are 200–599 except 204/205/304, which cannot carry the JSON body. Live responses are always arrays, including count 1. Each call increments the hit count after its delay and re-checks expiry/deletion. `X-Mock-Hits` and `X-Mock-Latency-Ms` are exposed through CORS. Reads check only the requested ID for expiry. Registration prunes expired entries before enforcing capacity. Restarting the server clears all endpoints.
+The schema registration mode uses a flat shorthand with 1–50 fields. Supported tokens are `uuid`, `fullName`, `email`, `string`, `number`, `boolean` and `date`, or nonempty enums of up to 30 string/number/boolean values. UUID generation and validation use version 4. Nested schemas and prototype-related field names are rejected. `count` is 1–100, methods are GET/POST/PUT/PATCH/DELETE, and status codes are 200–599 except 204/205/304, which cannot carry the JSON body. Flat schemas return arrays, including count 1. Each call increments the hit count after its delay and re-checks expiry/deletion. `X-Mock-Hits` and `X-Mock-Latency-Ms` are exposed through CORS. Reads check only the requested ID for expiry. Registration prunes expired entries before enforcing capacity. Restarting the server clears all endpoints.
 
-Registration returns `400 INVALID_INPUT` if the largest possible generated array would exceed 100 KiB when submitted for validation. The estimate includes the endpoint ID, compact JSON syntax, UTF-8 encoding and escaped values. A request body already exceeding 100 KiB returns 413.
+Registration returns `400 INVALID_INPUT` if the largest possible generated payload would exceed 100 KiB when submitted for validation. The estimate includes the endpoint ID, compact JSON syntax, UTF-8 encoding and escaped values. A request body already exceeding 100 KiB returns 413.
 
-`POST /api/mock/validate` accepts `{ endpointId, payload }` and returns `{ success, valid, mismatches, latencyMs, hits }`. Payloads must be arrays of the registered count. Missing fields, extra fields, type/format mismatches and invalid enum members are reported with paths. Reports are bounded to 200 mismatches. IDs are random UUIDs. These temporary endpoints have no user accounts or persistence and are intended for local development. Metadata and registry state are process-local.
+`POST /api/mock/validate` accepts `{ endpointId, payload }` and returns `{ success, valid, mismatches, latencyMs, hits }`. For flat schemas, payloads must be arrays of the registered count. Missing fields, extra fields, type/format mismatches and invalid enum members are reported with paths. Reports are bounded to 200 mismatches. IDs are random UUIDs. These temporary endpoints have no user accounts or persistence and are intended for local development. Metadata and registry state are process-local.
 
 Offline substitutions are explicit. Native crypto-based generators replace unavailable Faker. The bounded SVG renderer accepts the generated LR/TD Mermaid node/edge subset, displays labels as escaped text, and falls back to source through an error boundary for unsupported input. It is not a full Mermaid.js engine. Markdown preview supports headings, paragraphs and fenced code as text without executing HTML. Export preserves Markdown source and diagram syntax. Browser print supplies the PDF flow.
 

@@ -126,6 +126,7 @@ button {
   background: #f87171;
 }
 .main-content {
+  min-width: 0;
   width: min(1160px, 100%);
   margin: 0 auto;
   padding: 38px clamp(22px, 5vw, 70px) 26px;
@@ -493,6 +494,134 @@ summary {
 }
 .skip-link:focus {
   top: 10px;
+}
+.compatibility .panel,
+.impact-panel .panel {
+  min-height: auto;
+}
+.compatibility label,
+.impact-panel label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.compatibility textarea {
+  margin-top: 12px;
+  min-height: 270px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.compare-actions,
+.impact-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+.compare-actions {
+  justify-content: space-between;
+  color: #a8b6cf;
+  font-size: 12px;
+}
+.compare-actions .primary-button {
+  width: auto;
+  margin: 0;
+  padding: 12px 22px;
+}
+.compatibility-result {
+  margin-top: 18px;
+}
+.compatibility-result h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.compatibility-result details {
+  margin: 18px 0;
+  font-size: 13px;
+}
+.compatibility-result pre {
+  max-height: 340px;
+  overflow: auto;
+}
+.compatibility-result p,
+.impact-panel .panel p {
+  color: #abbad3;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.impact-summary span {
+  background: #0c1427;
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.compatibility .breaking {
+  color: #ff9eab;
+}
+.compatibility .review {
+  color: #fcd479;
+}
+.compatibility .added {
+  color: #69e4bd;
+}
+.changes-table {
+  overflow: auto;
+  max-height: 420px;
+}
+.changes-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+.changes-table td,
+.changes-table th {
+  border-bottom: 1px solid #2e3951;
+  padding: 12px 10px;
+  min-width: 90px;
+  overflow-wrap: anywhere;
+}
+.changes-table th {
+  position: sticky;
+  top: 0;
+  background: #182540;
+  color: #b8c5db;
+}
+.impact-panel button,
+.compatibility .intro button {
+  white-space: nowrap;
+}
+.impact-panel .file-list button {
+  display: block;
+  margin-bottom: 4px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font: 12px monospace;
+}
+.impact-panel .finding {
+  min-width: 0;
+}
+.impact-panel .panel .error-message {
+  color: #fb92a4;
+}
+@media (max-width: 580px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .compatibility textarea {
+    min-height: 170px;
+  }
+  .impact-summary {
+    gap: 6px;
+  }
+  .compare-actions .primary-button {
+    width: 100%;
+  }
 }
 @media (max-width: 800px) {
   .nav-text {

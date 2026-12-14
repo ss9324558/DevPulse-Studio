@@ -1,4 +1,4 @@
-# AGENT.md — DevPulse Studio (5-in-1 Developer & Career Suite)
+# AGENT.md — DevPulse Studio (Developer Verification Workspace)
 
 > **Purpose:** This file is the single source of truth for AI coding agents and contributors working on **DevPulse Studio**. Read this file and [DESIGN.md](./DESIGN.md) before making architectural or code changes.
 
@@ -6,13 +6,15 @@
 
 ## 1. Project Overview
 
-**DevPulse Studio** is a unified React + Node.js developer and career productivity workspace combining five interactive utilities in one interface:
+**DevPulse Studio** is a unified React + Node.js developer and career productivity workspace with seven tools. API Compatibility is the default view.
 
 1. **Smart PR & Code Security Auditor (`code-auditor` — Module 1):** Analyzes code snippets or GitHub PR diffs for security vulnerabilities, logic bugs, and refactoring improvements.
 2. **Interactive Log & Error Root-Cause Analyzer (`log-analyzer` — Module 2):** Parses server crash logs and stack traces into plain-English root causes, probable triggers, and terminal fix steps.
 3. **Automated README & Architecture Diagram Generator (`readme-gen` — Module 3):** Fetches public GitHub repository trees to generate a structured `README.md` and Mermaid.js architecture diagram.
 4. **Job Description vs. Resume Skill-Gap Matcher (`resume-matcher` — Module 4):** Compares a resume against a job description to return an ATS match score, missing keywords, and tailored bullet rewrites.
-5. **Instant API Mock & Contract Tester (`api-mocker` — Module 5):** Generates live mock REST endpoints and realistic payloads from a JSON schema, with configurable latency and contract validation.
+5. **Instant API Mock & Contract Tester (`api-mocker` — Module 5):** Generates live mock REST endpoints and realistic payloads from a JSON schema, with configurable latency and contract validation. Supports flat schemas and nested examples.
+6. **API Compatibility (`api-compare`):** Compares response shapes locally, exports a report, JSON Schema and a Node regression test, and prepares a placeholder mock from a baseline.
+7. **Change Impact (`change-impact`):** Reads a static import map locally and shows direct importers, indirect importers and cycles involving a selected file.
 
 ---
 

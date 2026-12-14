@@ -14,7 +14,7 @@ This file is the factual build log for the GeeksforGeeks Codex project. It recor
 ## Project baseline
 
 - **Product:** DevPulse Studio, a developer-focused workspace.
-- **Current scope:** All five module interfaces, mock analyzer workflows, public GitHub fetcher, temporary mock endpoints, transfers and exports.
+- **Current scope:** Seven tools including API Compatibility, Change Impact, four mock analyzer workflows and API Mocker. The workspace includes GitHub fetching, handoffs and exports.
 - **Runtime:** Node.js 24 LTS, npm 11, React 18, Vite, Express and Vitest. Client tests use jsdom and Testing Library. Route tests use Node HTTP objects.
 - **Safety default:** `USE_MOCK_AI=true` avoids external provider calls during local demos and tests.
 - **MCP/codegraph:** local templates are present, but no external codegraph server is enabled because no official package was selected.
@@ -174,3 +174,13 @@ Two inline `node --input-type=module` checks used the existing Express request h
 The current flat array contract required wrapping the actual health and mock registration responses in one-element arrays. The schema could not represent the nested `sections` in a log analysis response. With the previous health fields as the expected schema, strict validation flagged the newly added `analysisAvailable` field as extra. A separate simulated change of `mockMode` from boolean to string produced a type mismatch.
 
 The log analyzer returned the same missing-value patch template for the observed listener permission error and the README tree filter error. These are local workflow checks. Developer adoption and time saved have yet to be measured.
+
+### 2026-12-14 — API compatibility and dependency impact
+
+- `npm run verify` passed **161 tests in 12 files** and built 49 Vite modules. The JavaScript bundle was 185.65 kB (60.27 kB gzip). The suite includes 50 synthetic response pairs across ten domains. Required removals, changed types and missing fields beyond the first array element were identified. Added fields, reordered keys and changes in record count passed. These fixtures establish behavior on the tested shapes.
+- The exported Node regression test ran with a compatible and an incompatible response. Initial checks encountered `spawnSync EPERM` and missing child output in this sandbox. Asynchronous execution with a TAP report and Node test isolation disabled for the test harness verified exit codes 0 and 1 and the expected type-change diagnostic.
+- `npm run benchmark:compatibility` compared two 1 MiB JSON texts with 12,000 synthetic orders each, padded to size with whitespace. All ten runs caught both changes. Median time was 59.11 ms and maximum time was 93.83 ms for local Node parsing, inference and comparison. Browser rendering is outside this measurement.
+- An inline Node check registered the previous health response shape as an example. The current health object passed with the additional availability field. Changing `mockMode` to a string returned a type mismatch at `$.mockMode`. The route tests also used a nested log analysis result without an array wrapper.
+- `npm run codegraph -- client/src` reported 12 imports outside the selected source directory. `npm run codegraph -- .` covered the whole workspace with 53 nodes, 87 imports and zero unresolved. `npm run codegraph` restored the application map with 35 nodes, 55 imports and zero unresolved. Tests checked cycles, shared importers and an iterative 10,000-node traversal.
+- An inline Node rehearsal loaded the production client in jsdom, routed requests through the Express test helper and inspected the three comparison downloads. The sample reported three potential breaks. The transferred mock passed its own validation and reported mismatches for the proposed response. Selecting `shared/contracts.js` in the application map identified seven potentially affected files. Both older handoffs, keyboard focus, Markdown and print dispatch, resume matching and a 5,000-value flat mock also passed.
+- Five-developer usability testing and measured time savings remain open. Browser layout and visual PDF checks remain unverified under the recorded environment restrictions.

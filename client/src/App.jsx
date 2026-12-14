@@ -4,6 +4,8 @@ import { health } from './api.js'
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext.jsx'
 import { AnalysisPanel } from './modules/AnalysisPanel.jsx'
 import { ApiMocker } from './modules/ApiMocker.jsx'
+import { Compatibility } from './modules/Compatibility.jsx'
+import { ChangeImpact } from './modules/ChangeImpact.jsx'
 import { SettingsModal } from './components/SettingsModal.jsx'
 
 function Dashboard() {
@@ -11,6 +13,7 @@ function Dashboard() {
   const [apiStatus, setApiStatus] = useState('checking')
   const [settings, setSettings] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [pendingMock, setPendingMock] = useState(null)
   useEffect(() => {
     let active = true
     setApiStatus('checking')
@@ -92,10 +95,21 @@ function Dashboard() {
             <button onClick={() => setAttempt((value) => value + 1)}>Retry connection</button>
           </div>
         )}
-        <div hidden={state.activeModule !== 'api-mocker'}>
-          <ApiMocker />
+        <div hidden={state.activeModule !== 'api-compare'}>
+          <Compatibility
+            onMock={(config) => {
+              setPendingMock(config)
+              dispatch({ type: 'NAVIGATE', module: 'api-mocker' })
+            }}
+          />
         </div>
-        {state.activeModule !== 'api-mocker' && (
+        <div hidden={state.activeModule !== 'api-mocker'}>
+          <ApiMocker pendingMock={pendingMock} dismissMock={() => setPendingMock(null)} />
+        </div>
+        <div hidden={state.activeModule !== 'change-impact'}>
+          <ChangeImpact />
+        </div>
+        {!['api-mocker', 'api-compare', 'change-impact'].includes(state.activeModule) && (
           <AnalysisPanel key={state.activeModule} module={state.activeModule} />
         )}
         <footer className="page-footer no-print">
