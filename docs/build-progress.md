@@ -51,3 +51,15 @@ The production client and Express rehearsal used simulated GitHub responses. Liv
 ### Remaining developer validation
 
 Have five developers independently compare two response versions, identify the changes that could affect their client and produce a failing regression test. Use equivalent examples for their current workflow and DevPulse, alternating the order. Record time to correct diagnosis, missed changes, false alarms, task completion without assistance and where they got stuck. No participant sessions or time savings have been measured. Real-browser rendering, TCP and PDF appearance remain open.
+
+## Developer workspace redesign
+
+The default comparison now offers a one-click sample, a compatible revision, local JSON imports and formatting, field search, impact filters and explanations. The mock workflow includes editable settings, an expiry timer and explicit validation of the paired proposal. The importer preview is capped at 50 files, with paginated groups for the complete result. Analysis views add severity filtering, error frequency bars, repository search, a diagram switch and editable resume bullets.
+
+The [judge demo](../README.md#suggested-three-minute-judge-demo) is a proposed running order. See [observed checks](../codex_evidence.md) for the production DOM rehearsal.
+
+### Remaining UX checks
+
+- Check 360, 600, 899, 900, 1199, 1200 and 1440 px widths in a browser. Check keyboard-only operation, dialog focus, screen reader announcements, reduced motion, high contrast, 200% zoom and print preview. Test long paths, horizontally scrolled JSON, large inputs and slow requests.
+- Have five developers try the comparison, fix and mock flow independently. Record task completion, errors and time. Targets are at least four unaided completions, identifying a break within 15 seconds and registering a sample mock within 60 seconds. Screen for critical accessibility defects before claiming readiness.
+- The Node benchmarks exclude browser rendering. Browser and participant targets remain unmeasured.

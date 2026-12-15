@@ -1,6 +1,39 @@
 import React, { useState } from 'react'
 import { groupLogErrors } from '../../../shared/logs.js'
 
+export function Frequency({ groups, onSelect }) {
+  return (
+    <>
+      <p role="status">
+        {groups.count} error lines · {groups.distinct} groups
+        {groups.distinct > 10 && ' · Showing the top 10'}
+      </p>
+      {groups.top.map((group) => (
+        <div className="finding" key={group.firstLine}>
+          <h3>
+            {group.count}× · First line {group.firstLine} · Last line {group.lastLine}
+          </h3>
+          <progress
+            aria-label={'Occurrences of line ' + group.firstLine}
+            max={groups.count}
+            value={group.count}
+          />
+          <pre>
+            {group.message.length > 240 ? group.message.slice(0, 240) + '…' : group.message}
+          </pre>
+          {onSelect &&
+            (group.message.length <= 30000 ? (
+              <button onClick={() => onSelect(group.message)}>
+                Replace input with line {group.firstLine}
+              </button>
+            ) : (
+              <p>Line exceeds the 30,000 character editor limit.</p>
+            ))}
+        </div>
+      ))}
+    </>
+  )
+}
 export function LogGroups({ onSelect }) {
   const [groups, setGroups] = useState(null)
   const [error, setError] = useState('')
@@ -41,31 +74,8 @@ export function LogGroups({ onSelect }) {
           {error}
         </p>
       )}
-      {groups && (
-        <>
-          <p role="status">
-            {groups.count} error lines · {groups.distinct} groups
-            {groups.distinct > 10 && ' · Showing the top 10'}
-          </p>
-          {groups.top.map((group) => (
-            <div className="finding" key={group.firstLine}>
-              <h3>
-                {group.count}× · First line {group.firstLine} · Last line {group.lastLine}
-              </h3>
-              <pre>
-                {group.message.length > 240 ? group.message.slice(0, 240) + '…' : group.message}
-              </pre>
-              {group.message.length <= 30000 ? (
-                <button onClick={() => onSelect(group.message)}>
-                  Replace input with line {group.firstLine}
-                </button>
-              ) : (
-                <p>Line exceeds the 30,000 character editor limit.</p>
-              )}
-            </div>
-          ))}
-        </>
-      )}
+      {busy && <p role="status">Grouping lines…</p>}
+      {groups && <Frequency groups={groups} onSelect={onSelect} />}
     </details>
   )
 }

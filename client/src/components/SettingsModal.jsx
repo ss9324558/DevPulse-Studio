@@ -1,30 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useState } from 'react'
+import { Dialog } from './Controls.jsx'
 export function SettingsModal({ onClose }) {
   const [provider, setProvider] = useState(sessionStorage.getItem('devpulse.provider') || 'gemini')
   const [key, setKey] = useState(sessionStorage.getItem('devpulse.key') || '')
   const [error, setError] = useState('')
-  const panel = useRef(null)
-  useEffect(() => {
-    const previous = document.activeElement
-    panel.current.querySelector('select').focus()
-    return () => previous?.focus()
-  }, [])
-  function keyboard(event) {
-    if (event.key === 'Escape') onClose()
-    if (event.key === 'Tab') {
-      const controls = [...panel.current.querySelectorAll('button,input,select')]
-      const first = controls[0],
-        last = controls.at(-1)
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      }
-      if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-  }
   function save(event) {
     event.preventDefault()
     try {
@@ -37,16 +16,8 @@ export function SettingsModal({ onClose }) {
     }
   }
   return (
-    <div className="modal-backdrop">
-      <form
-        ref={panel}
-        className="panel settings-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-title"
-        onKeyDown={keyboard}
-        onSubmit={save}
-      >
+    <Dialog title="Provider settings" onClose={onClose}>
+      <form onSubmit={save}>
         <h2 id="settings-title">Provider settings</h2>
         <p>
           Keys stay in this browser tab session. Live adapters are not available in this release.
@@ -78,6 +49,6 @@ export function SettingsModal({ onClose }) {
           </button>
         </div>
       </form>
-    </div>
+    </Dialog>
   )
 }

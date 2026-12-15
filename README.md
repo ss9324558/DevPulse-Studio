@@ -39,24 +39,24 @@ The default configuration uses deterministic mock analysis. After dependencies a
 
 ### 1. Find the break
 
-In **API Compatibility**, choose **Load sample data** and **Compare responses**. Expect **3 potential breaks and 2 additions**. Expand **Inferred baseline schema** to see which fields the previous response supplied. Download the JSON Schema or Markdown report for review.
+In **API Compatibility**, choose **Try sample comparison**. Expect **3 potential breaks and 2 additions**. Filter by **Potential break**, search for `user.id` and expand **Type changed**. The checkout expects a number and now receives a string. Expand **Inferred baseline schema** to see which fields the previous response supplied. Download the JSON Schema or Markdown report for review.
 
 ### 2. Reproduce it with a mock
 
-Copy the **Proposed response** JSON. Choose **Mock previous response** → **Use response shape** → **Register endpoint**.
+Choose **Mock previous response** → **Use response shape** → **Register endpoint**. Registration sends the baseline field names with placeholder values.
 
 - Choose **Call endpoint**, then **Validate contract**. The generated placeholder response should show **Contract passed**.
-- Replace **Sample response JSON** with the proposed JSON and validate again. **Contract mismatches found** identifies the three affected paths.
+- Choose **Use proposed response**. This fills the editor locally. Review the original values and choose **Validate contract** to send them to the server. **Contract mismatches found** identifies the three affected paths.
 
 ### 3. Prove the fix with a test
 
-Return to **API Compatibility** and choose **Download regression test**. Save the proposed JSON as `response.json` beside `compatibility.test.mjs`. Run this command in that directory.
+Return to **API Compatibility** and choose **Download regression test**. Choose **Edit responses**, copy **Proposed response** and save it as `response.json` beside `compatibility.test.mjs`. Run this command in that directory.
 
 ```bash
 node --test compatibility.test.mjs
 ```
 
-The first run should fail. Replace the contents of `response.json` with this compatible revision and run the same command again.
+The first run should fail. Choose **Show compatible revision**. The comparison now has zero potential breaks and two additions. Replace the contents of `response.json` with this revision and run the same command again.
 
 ```json
 {
@@ -71,6 +71,27 @@ The first run should fail. Replace the contents of `response.json` with this com
 ```
 
 **The test should pass with both new fields still present.** The downloaded test uses Node's built-in test runner and can run independently of DevPulse.
+
+### Suggested three-minute judge demo
+
+| Time      | What to show                                                                                                                         |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 0–20 s    | Start with the checkout reading a numeric ID from an HTTP 200 response.                                                              |
+| 20–45 s   | Run the sample and inspect `$.user.id`, `$.user.name` and `$.user.email`.                                                            |
+| 45–70 s   | Download the Node test and show the failing check against a prepared `response.json`.                                                |
+| 70–95 s   | Show the compatible revision and rerun the test with the fixed fixture.                                                              |
+| 95–120 s  | Choose **Clear** → **Try sample comparison** to restore the breaking proposal. Register the baseline mock and validate the proposal. |
+| 120–145 s | Open **Change Impact**, load the sample map and sample changes, then select an importer.                                             |
+| 145–165 s | Run the **Log Analyzer** sample and identify the repeated timeout.                                                                   |
+| 165–180 s | Show [verification results](#verification) and [Codex evidence](./codex_evidence.md).                                                |
+
+These are rehearsal targets. Prepare both JSON fixtures beside the test before presenting.
+
+### Workspace controls
+
+- Press **Ctrl / ⌘ K** to find tools and **Esc** to dismiss dialogs. Browser Back and Forward switch tools while the tab keeps your inputs and completed results in memory.
+- Paste or import two JSON files up to 1 MiB each. Use **Format** or **Ctrl / ⌘ Enter** in either editor. **Load sample data** fills the editors for manual comparison.
+- Once loaded, the comparison and import map work locally during an API outage. Mock requests, analysis and live GitHub lookups need the server. Remove secrets before using these features. Reloading clears drafts.
 
 ## Review a pull request or an incident
 
@@ -98,10 +119,10 @@ We used those cases to build a shared comparison engine for the React client, Ex
 
 | Run from the repository root      | Recorded local result                                                                                                                  |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run verify`                  | 171 tests passed across 12 files, including 50 synthetic response pairs. Vite built 52 modules.                                        |
-| `npm run benchmark:compatibility` | Two 1 MiB inputs with 12,000 orders each. Both planted changes were detected in all 10 runs. Median Node processing time was 59.11 ms. |
+| `npm run verify`                  | 181 tests passed across 12 files, including 50 synthetic response pairs. Vite built 57 modules.                                        |
+| `npm run benchmark:compatibility` | Two 1 MiB inputs with 12,000 orders each. Both planted changes were detected in all 10 runs. Median Node processing time was 50.95 ms. |
 | `npm run benchmark:mock`          | 3,600 in-process calls across 36 workload combinations. Every hit count matched.                                                       |
-| `npm run codegraph`               | 38 application nodes, 61 local imports and zero unresolved imports.                                                                    |
+| `npm run codegraph`               | 43 application nodes, 78 local imports and zero unresolved imports.                                                                    |
 | `npm run format:check`            | Prettier formatting passed.                                                                                                            |
 
 The benchmarks measure local computation. We exercised the production client in jsdom with Express and simulated GitHub responses. Real-browser rendering, PDF layout, live GitHub calls, TCP transport and developer time savings remain unverified. The [build log](./codex_evidence.md) records the checks and environment limits.

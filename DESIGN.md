@@ -17,7 +17,7 @@ flowchart LR
     GitHub --> GitHubService["githubService.js\n(Public REST Tree & File Fetcher)"]
 ```
 
-- **Client (`/client`):** Single-page dashboard with persistent left sidebar navigation, a `WorkspaceContext` for cross-module handoffs, a top status bar indicating `Mock Mode` vs. `Live AI`, and a password-masked BYOK modal stored strictly in `sessionStorage`.
+- **Client (`/client`):** Single-page dashboard with persistent left sidebar navigation, a `WorkspaceContext` for cross-module handoffs, tool-specific processing and connection status, and a password-masked BYOK modal stored strictly in `sessionStorage`.
 - **Server (`/server`):** Stateless Express REST API handling prompt orchestration, GitHub public tree/file fetching, dynamic mock endpoint generation, input validation, and IP-based rate limiting.
 
 ---
@@ -141,7 +141,7 @@ Example mode returns the original structure with string, numeric and boolean pla
 
 ### Shared UI & State (`WorkspaceContext`)
 
-- **Sidebar & Header:** Persistent navigation across the seven modules, live `Mock Mode` / `Live AI` badge, and `SettingsModal` for BYOK configuration.
+- **Sidebar & Header:** Grouped navigation, a keyboard command menu, a mobile drawer, tool-specific status and provider settings. Hash routes contain only tool IDs. Drafts and completed reports remain in memory across navigation. The sidebar preference uses local storage. The provider and optional key use session storage.
 - **Standard Module Layout:** The four analysis modules provide:
   1. **Load Sample Data** button (one-click demo payload).
   2. **Primary / Secondary Input** panels with character count and validation feedback.
@@ -151,7 +151,9 @@ Example mode returns the original structure with string, numeric and boolean pla
 
 API Compatibility opens by default. The browser parses two JSON texts of up to 1 MiB each and a maximum depth of 64. A shared traversal records types and field presence across all objects at the same path. Required fields appear in every observed object there. Missing required fields, reduced required coverage and newly observed types are potential breaks. Added fields are allowed. Narrower observed types, absent optional fields and unknown item shapes warrant review. Reports retain all totals and display up to 200 changes in impact order. The generated Node test embeds the baseline structure and the shared comparison implementation. The downloadable JSON Schema describes the inferred types and required fields.
 
-Change Impact accepts a local JSON import map up to 5 MiB with up to 10,000 nodes and 50,000 edges. Forward and reverse adjacency sets support iterative breadth-first traversal in O(V + E) time. Files reachable in both directions share a cycle with the selection. The static scanner recognizes relative JS and TS imports with common extensions. Aliases, computed imports, runtime dispatch and nonliteral dependencies can leave gaps.
+The one-click comparison and compatible revision use the same comparison engine. Syntax highlighting uses an escaped text overlay, with a plain editor for inputs above 32,768 characters or more than about 3,000 tokens. Formatting preserves the source number tokens. The optional mock handoff pairs a masked configuration with the proposal in tab memory. Accepting the handoff changes a draft. Registering sends the configuration. Using the proposal fills the validation editor locally. Validating submits a JSON payload including original values, subject to the 100 KiB serialized request limit.
+
+Change Impact accepts a local JSON import map up to 5 MiB with up to 10,000 nodes and 50,000 edges. Forward and reverse adjacency sets support iterative breadth-first traversal in O(V + E) time. Files reachable in both directions share a cycle with the selection. The preview groups the selection and up to 49 importers by distance. Paged file lists expose all results in groups of 50. The static scanner recognizes relative JS and TS imports with common extensions. Aliases, computed imports, runtime dispatch and nonliteral dependencies can leave gaps.
 
 ### Pull request impact and repeated errors
 

@@ -28,12 +28,14 @@ function parseRepositoryContext(metadata) {
 
 export function RepoPanel({ metadata, revision, onLoad, onTransfer }) {
   const [repoUrl, setRepoUrl] = useState('')
+  const [query, setQuery] = useState('')
   const [selected, setSelected] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const running = useRef(null)
   useEffect(() => {
     setSelected([])
+    setQuery('')
   }, [metadata])
   useEffect(() => {
     setBusy(false)
@@ -42,6 +44,9 @@ export function RepoPanel({ metadata, revision, onLoad, onTransfer }) {
     }
   }, [revision])
   const repository = parseRepositoryContext(metadata)
+  const paths = repository?.paths.filter((path) =>
+    path.toLowerCase().includes(query.trim().toLowerCase()),
+  )
   async function load() {
     running.current?.abort()
     const controller = new AbortController()
@@ -109,8 +114,15 @@ export function RepoPanel({ metadata, revision, onLoad, onTransfer }) {
             stars {repository.mocked ? '· Sample repository' : ''}
           </p>
           {repository.truncated && <p>Tree is truncated. Only listed files are available.</p>}
+          <label>
+            Search repository files
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
+          </label>
+          <p role="status">
+            {paths.length} paths · {selected.length} of 5 selected
+          </p>
           <div className="file-list">
-            {repository.paths.map((path) => (
+            {paths.map((path) => (
               <label key={path}>
                 <input
                   type="checkbox"

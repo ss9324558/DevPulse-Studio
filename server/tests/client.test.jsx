@@ -2,6 +2,8 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { analyzeInMockMode } from '../src/services/mockAi.js'
+import { modules } from '../../shared/samples.js'
 import App from '../../client/src/App.jsx'
 import { MermaidBlock } from '../../client/src/components/MermaidBlock.jsx'
 import { health, analyze, api } from '../../client/src/api.js'
@@ -13,10 +15,12 @@ vi.mock('../../client/src/api.js', () => ({
 }))
 afterEach(() => {
   cleanup()
+  history.replaceState(null, '', '/')
   vi.restoreAllMocks()
   vi.resetAllMocks()
   vi.unstubAllGlobals()
   sessionStorage.clear()
+  localStorage.removeItem('devpulse.compact')
 })
 const click = (name) => fireEvent.click(screen.getByRole('button', { name, exact: true }))
 const result = {
@@ -29,6 +33,216 @@ const result = {
 }
 
 describe('developer workspace UI', () => {
+  it('stores only the desktop sidebar preference and traps focus in the navigation drawer', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('Collapse sidebar')
+    expect(localStorage.getItem('devpulse.compact')).toBe('true')
+    click('Expand sidebar')
+    const trigger = screen.getByRole('button', { name: 'Open navigation' })
+    trigger.focus()
+    fireEvent.click(trigger)
+    const drawer = screen.getByRole('dialog', { name: 'Navigation' })
+    const first = drawer.querySelector('button')
+    expect(document.activeElement).toBe(first)
+    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement.textContent).toBe('Close menu')
+    fireEvent.keyDown(drawer, { key: 'Escape' })
+    expect(document.activeElement).toBe(trigger)
+    await screen.findAllByText('Mock mode')
+  })
+  it('pages large importer groups while keeping every file reachable', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('Change Impact')
+    const names = Array.from({ length: 60 }, (_, i) => 'importer' + i + '.js')
+    const text = JSON.stringify({
+      nodes: ['root.js', ...names],
+      edges: names.map((from) => ({ from, to: 'root.js' })),
+    })
+    fireEvent.change(screen.getByLabelText('Local import map'), {
+      target: { files: [{ size: text.length, text: async () => text }] },
+    })
+    await screen.findByText('Direct importers (60)')
+    expect(screen.getAllByRole('button', { name: /^Explore / })).toHaveLength(50)
+    click('Next page of Direct importers')
+    click('importer59.js')
+    expect(screen.getByLabelText('Changed file').value).toBe('importer59.js')
+  })
+
+  it('runs the offline sample in one action, filters paths and preserves additions in the revision', async () => {
+    health.mockRejectedValue(new Error('Offline'))
+    render(<App />)
+    await screen.findByText(/The API is unavailable/)
+    click('Try sample comparison')
+    expect(screen.getByText('Potential break · 3')).toBeTruthy()
+    click('Added · 2')
+    expect(screen.queryByText('$.user.id')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Search field paths'), { target: { value: 'currency' } })
+    expect(screen.queryByText('$.user.fullName')).toBeNull()
+    expect(screen.getByText('$.orders[*].currency')).toBeTruthy()
+    click('Show compatible revision')
+    expect(screen.getByText('No breaking changes detected')).toBeTruthy()
+    expect(screen.getByText('Potential break · 0')).toBeTruthy()
+    expect(screen.getByText('Added · 2')).toBeTruthy()
+    expect(screen.queryByText('Show compatible revision')).toBeNull()
+    expect(api).not.toHaveBeenCalled()
+  })
+  it('preserves numeric literals during formatting, merges delayed imports and protects edits', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    const delayed = Promise.withResolvers()
+    const previous = screen.getByLabelText('Previous response')
+    const proposed = screen.getByLabelText('Proposed response')
+    fireEvent.change(screen.getByLabelText('Previous response file'), {
+      target: { files: [{ size: 10, text: () => delayed.promise }] },
+    })
+    fireEvent.change(proposed, { target: { value: '{"id":2}' } })
+    delayed.resolve('{"id":9007199254740993}')
+    await waitFor(() => expect(previous.value).toContain('9007199254740993'))
+    click('Format previous response')
+    expect(previous.value).toContain('  "id": 9007199254740993')
+    expect(proposed.value).toBe('{"id":2}')
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    click('Clear')
+    expect(proposed.value).toBe('{"id":2}')
+    fireEvent.keyDown(proposed, { key: 'Enter', ctrlKey: true })
+    expect(screen.getByText('No breaking changes detected')).toBeTruthy()
+  })
+  it('checks UTF-8 bytes and attributes malformed imports to the correct field', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    fireEvent.change(screen.getByLabelText('Previous response file'), {
+      target: { files: [{ size: 1048577 }] },
+    })
+    expect(screen.getByRole('alert').textContent).toContain('Previous response exceeds')
+    const proposed = screen.getByLabelText('Proposed response')
+    fireEvent.change(proposed, { target: { value: '"é"' } })
+    expect(screen.getByText('4 bytes / 1 MiB')).toBeTruthy()
+    fireEvent.change(proposed, { target: { value: '[' } })
+    click('Format proposed response')
+    expect(screen.getByRole('alert').textContent).toMatch(/Proposed response.*line 1/)
+    await screen.findAllByText('Mock mode')
+  })
+  it('supports direct links, keyboard search, dialog focus and history with completed results', async () => {
+    history.replaceState(null, '', '/#change-impact')
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('Load sample data')
+    const trigger = screen.getByRole('button', { name: 'Search tools' })
+    trigger.focus()
+    fireEvent.keyDown(window, { key: 'k', metaKey: true })
+    const search = screen.getByRole('searchbox', { name: 'Search tools' })
+    expect(document.activeElement).toBe(search)
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(document.activeElement).toBe(trigger)
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const again = screen.getByRole('searchbox', { name: 'Search tools' })
+    fireEvent.change(again, { target: { value: 'compat' } })
+    fireEvent.keyDown(again, { key: 'Enter' })
+    expect(location.hash).toBe('#api-compare')
+    click('Try sample comparison')
+    history.back()
+    await screen.findByRole('heading', { name: 'Change Impact' })
+    expect(screen.getByLabelText('Changed file').value).toBe('api.js')
+    history.forward()
+    await screen.findByRole('button', { name: 'Show compatible revision' })
+  })
+  it('pairs proposed data only with the accepted mock and sends it on validation', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    api
+      .mockResolvedValueOnce({
+        endpointId: 'paired',
+        url: '/paired',
+        expiresAt: Date.now() + 60000,
+      })
+      .mockResolvedValueOnce({
+        valid: false,
+        mismatches: [{ path: '$.user.name', expected: 'string', actual: 'missing' }],
+        latencyMs: 1,
+      })
+    render(<App />)
+    click('Try sample comparison')
+    click('Mock previous response')
+    click('Use response shape')
+    click('Register endpoint')
+    await screen.findByText('Use proposed response')
+    click('Use proposed response')
+    expect(api).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(api.mock.calls[0])).not.toContain('Avery')
+    expect(screen.getByLabelText('Sample response JSON').value).toBe(
+      modules['api-compare'].secondarySample,
+    )
+    click('Validate contract')
+    await screen.findByText('Expected → Actual')
+    expect(api.mock.calls[1][1].body.payload.user).toEqual({ id: '101', fullName: 'Avery' })
+  })
+  it('rejects oversize proposed validation bodies before sending them', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    api.mockResolvedValueOnce({
+      endpointId: 'paired',
+      url: '/paired',
+      expiresAt: Date.now() + 60000,
+    })
+    render(<App />)
+    fireEvent.change(screen.getByLabelText('Previous response'), {
+      target: { value: '{"field":1}' },
+    })
+    fireEvent.change(screen.getByLabelText('Proposed response'), {
+      target: { value: JSON.stringify({ field: 'é'.repeat(51200) }) },
+    })
+    click('Compare responses')
+    click('Mock previous response')
+    click('Use response shape')
+    click('Register endpoint')
+    await screen.findByText('Use proposed response')
+    click('Use proposed response')
+    expect(screen.getByRole('alert').textContent).toContain('100 KiB')
+    expect(screen.getByLabelText('Sample response JSON').value).toBe('')
+    expect(api).toHaveBeenCalledTimes(1)
+  })
+  it('synchronizes settings with JSON and navigates the bounded map', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('API Mocker')
+    fireEvent.change(screen.getByLabelText('Method'), { target: { value: 'PATCH' } })
+    fireEvent.change(screen.getByLabelText('Records'), { target: { value: '4' } })
+    expect(JSON.parse(screen.getByLabelText('JSON configuration *').value)).toMatchObject({
+      method: 'PATCH',
+      count: 4,
+    })
+    click('Change Impact')
+    click('Load sample data')
+    fireEvent.change(screen.getByLabelText('Search files'), { target: { value: 'profile' } })
+    expect(screen.getByText(/1 matching file/)).toBeTruthy()
+    click('Zoom in')
+    expect(screen.getByText('125%')).toBeTruthy()
+    click('Explore profile.js')
+    expect(screen.getByLabelText('Changed file').value).toBe('profile.js')
+    await screen.findAllByText('Mock mode')
+  })
+  it('keeps the edited resume bullet in the copied report after navigation', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    const module = modules['resume-matcher']
+    analyze.mockResolvedValue(
+      analyzeInMockMode('resume-matcher', module.sample, module.secondarySample),
+    )
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    render(<App />)
+    click('Resume Matcher')
+    click('Load sample data')
+    click('Analyze input →')
+    fireEvent.change(await screen.findByLabelText('Edit bullet'), {
+      target: { value: 'My edited outcome' },
+    })
+    click('API Compatibility')
+    click('Resume Matcher')
+    click('Copy report')
+    await screen.findByText('Copied')
+    expect(writeText.mock.calls[0][0]).toContain('My edited outcome')
+  })
+
   it('groups a local file and only transfers the selected error to the log editor', async () => {
     health.mockResolvedValue({ mockMode: true })
     render(<App />)
@@ -110,6 +324,7 @@ describe('developer workspace UI', () => {
     expect(screen.queryByText('$.user.id')).toBeNull()
     click('Compare responses')
     expect(screen.getByRole('alert').textContent).toContain('Proposed response')
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
     click('Clear')
     expect(screen.getByLabelText('Previous response').value).toBe('')
     await screen.findAllByText('Mock mode')
@@ -273,6 +488,9 @@ describe('developer workspace UI', () => {
     click('Code Auditor')
     click('API Mocker')
     expect(screen.getByText('http://localhost:5000/api/mock/live/demo-id')).toBeTruthy()
+    vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    click('Delete endpoint')
+    expect(api).toHaveBeenCalledTimes(1)
     click('Delete endpoint')
     await waitFor(() =>
       expect(screen.queryByText('http://localhost:5000/api/mock/live/demo-id')).toBeNull(),

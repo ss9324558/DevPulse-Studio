@@ -5,6 +5,7 @@ export function InputPanel({
   onChange,
   placeholder = '',
   required = false,
+  readOnly = false,
   maxLength = 30000,
 }) {
   const id = React.useId()
@@ -19,6 +20,7 @@ export function InputPanel({
       </span>
       <textarea
         id={id}
+        readOnly={readOnly}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         maxLength={maxLength}

@@ -2,9 +2,69 @@ import React, { useState } from 'react'
 import { MarkdownRenderer } from './MarkdownRenderer.jsx'
 import { MermaidBlock } from './MermaidBlock.jsx'
 import { downloadMarkdown, resultMarkdown } from '../services/export.js'
-export function ResultPanel({ draft, onTransfer }) {
+import { Frequency } from '../modules/LogGroups.jsx'
+import { groupLogErrors } from '../../../shared/logs.js'
+
+function Finding({ section, audit, onBullet, resume }) {
+  const { severity, title, content } = section
+  const bullet = resume && title === 'Tailored bullet template'
+  const chips =
+    resume && ['Matched keywords', 'Missing keywords'].includes(title) && !content.startsWith('No ')
+  return (
+    <article className={'finding ' + severity}>
+      <div className="finding-heading">
+        <h3>{title}</h3>
+        <span>{severity}</span>
+      </div>
+      {audit ? (
+        <>
+          <details className="no-print">
+            <summary>{severity === 'info' ? 'Review guidance' : 'How to address this'}</summary>
+            <MarkdownRenderer text={content} />
+          </details>
+          <div className="print-only">
+            <MarkdownRenderer text={content} />
+          </div>
+          <label className="no-print">
+            <input type="checkbox" /> Reviewed in context
+          </label>
+        </>
+      ) : bullet ? (
+        <>
+          <textarea
+            className="no-print bullet"
+            aria-label="Edit bullet"
+            value={content}
+            onChange={(event) => onBullet(event.target.value)}
+          />
+          <p className="print-only">{content}</p>
+        </>
+      ) : chips ? (
+        <div className="actions">
+          {content.split(', ').map((skill) => (
+            <span className="chip" key={skill}>
+              {skill}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <MarkdownRenderer text={content} />
+      )}
+    </article>
+  )
+}
+
+export function ResultPanel({ draft, onTransfer, onBullet }) {
+  const [view, setView] = useState('Markdown preview')
+  const [severity, setSeverity] = useState('All')
   const [feedback, setFeedback] = useState('')
   const { result, status, error } = draft
+  const audit = result?.module === 'code-auditor'
+  const resume = result?.module === 'resume-matcher'
+  const logs = React.useMemo(
+    () => (result?.module === 'log-analyzer' ? groupLogErrors(draft.primaryInput) : null),
+    [result, draft.primaryInput],
+  )
   async function copy() {
     try {
       await navigator.clipboard.writeText(resultMarkdown(result))
@@ -29,7 +89,9 @@ export function ResultPanel({ draft, onTransfer }) {
         </p>
       )}
       {!result && status !== 'loading' && (
-        <div className="empty-result">Your structured findings will appear here.</div>
+        <div className="empty-result">
+          Add input or load sample data, then choose Analyze input to view your report.
+        </div>
       )}
       {result && (
         <>
@@ -43,19 +105,75 @@ export function ResultPanel({ draft, onTransfer }) {
             </p>
           )}
           <p className="summary">{result.summary}</p>
-          {result.sections.map((section, index) => (
-            <article className={`finding ${section.severity}`} key={index}>
-              <div className="finding-heading">
-                <h3>{section.title}</h3>
-                <span>{section.severity}</span>
+          {resume && <progress value={result.score} max="100" aria-label="Keyword overlap" />}
+          {logs?.count > 0 && <Frequency groups={logs} />}
+          {audit && (
+            <>
+              <p>
+                Pattern checks can miss issues. Verify findings in context and review logic and
+                dependencies separately.
+              </p>
+              <div className="actions no-print">
+                {['All', ...new Set(result.sections.map((s) => s.severity))].map((key) => (
+                  <button
+                    key={key}
+                    aria-pressed={key === severity}
+                    onClick={() => setSeverity(key)}
+                  >
+                    {key}
+                  </button>
+                ))}
               </div>
-              <MarkdownRenderer text={section.content} />
-            </article>
-          ))}
-          {result.diagram && <MermaidBlock source={result.diagram} />}
+            </>
+          )}
+          {result.diagram && (
+            <div className="actions no-print">
+              {['Markdown preview', 'Diagram'].map((tab) => (
+                <button key={tab} aria-pressed={tab === view} onClick={() => setView(tab)}>
+                  {tab}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className={view === 'Diagram' ? 'print-only' : ''}>
+            {result.sections.map((section, index) => (
+              <div
+                className={
+                  audit && severity !== 'All' && section.severity !== severity ? 'print-only' : ''
+                }
+                key={index}
+              >
+                <Finding
+                  section={section}
+                  audit={audit}
+                  resume={resume}
+                  onBullet={(value) => {
+                    setFeedback('')
+                    onBullet(value)
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+          {result.diagram && (
+            <div className={view === 'Diagram' ? '' : 'print-only'}>
+              <MermaidBlock source={result.diagram} />
+            </div>
+          )}
           <div className="actions no-print">
             <button onClick={copy}>Copy report</button>
-            <button onClick={() => downloadMarkdown(result)}>Download Markdown</button>
+            <button
+              onClick={() => {
+                try {
+                  downloadMarkdown(result)
+                  setFeedback('Markdown download requested')
+                } catch {
+                  setFeedback('Download unavailable. Copy the report instead.')
+                }
+              }}
+            >
+              Download Markdown
+            </button>
             <button onClick={() => window.print()}>Print / PDF</button>
             {result.suggestedAction?.payload && (
               <button onClick={() => onTransfer(result.suggestedAction)}>

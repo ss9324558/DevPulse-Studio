@@ -7,28 +7,132 @@ import {
   jsonSchema,
   regressionTest,
 } from '../services/compatibility.js'
-import { downloadFile } from '../services/export.js'
+import { Download, Icon } from '../components/Controls.jsx'
+import { JsonEditor } from '../components/JsonEditor.jsx'
+import { Changes, impacts } from '../components/Changes.jsx'
 
 const definition = modules['api-compare']
-const impactLabels = { breaking: 'Potential break', review: 'Review', added: 'Added' }
+const revision = JSON.parse(definition.secondarySample)
+revision.user = { ...JSON.parse(definition.sample).user, fullName: revision.user.fullName }
+const fixed = JSON.stringify(revision, null, 2)
 
-function SchemaPreview({ baseline }) {
-  const [open, setOpen] = useState(false)
-  const serialize = () => JSON.stringify(jsonSchema(baseline), null, 2)
+function Report({ result, prepareMock, revise, edit, expanded }) {
+  const [filter, setFilter] = useState('')
+  const [search, setSearch] = useState('')
+  const [schema, setSchema] = useState(false)
+  const heading = React.useRef(null)
+  React.useEffect(() => heading.current.focus(), [result])
+  const rows = result.changes.filter(
+    (row) =>
+      (!filter || row.impact === filter) &&
+      row.path.toLowerCase().includes(search.trim().toLowerCase()),
+  )
+  const serialize = () => JSON.stringify(jsonSchema(result.baseline), null, 2)
+  const status = result.totals.breaking ? 'breaking' : result.totals.review ? 'review' : 'added'
   return (
-    <details className="no-print" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Inferred baseline schema</summary>
-      {open && (
-        <>
-          <pre>{serialize()}</pre>
-          <button
-            onClick={() => downloadFile('baseline.schema.json', serialize(), 'application/json')}
-          >
-            Download JSON Schema
+    <section className="panel compatibility-result">
+      <div className="split">
+        <h2 tabIndex={-1} ref={heading} role="status" className={status}>
+          {status === 'breaking'
+            ? 'Potential breaking changes'
+            : status === 'review'
+              ? 'Review the response shape'
+              : 'No breaking changes detected'}
+        </h2>
+        <div className="actions no-print">
+          {revise && (
+            <button className="primary-button" onClick={revise}>
+              Show compatible revision
+            </button>
+          )}
+          <button aria-expanded={expanded} onClick={edit}>
+            {expanded ? 'Hide editors' : 'Edit responses'}
           </button>
-        </>
+        </div>
+      </div>
+      <div className="split">
+        <div className="actions">
+          <button className="no-print" aria-pressed={!filter} onClick={() => setFilter('')}>
+            All
+          </button>
+          {Object.entries(impacts).map(([key, label]) => (
+            <button
+              key={key}
+              className={key}
+              aria-pressed={filter === key}
+              onClick={() => setFilter(filter === key ? '' : key)}
+            >
+              {label} · {result.totals[key]}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          className="no-print"
+          aria-label="Search field paths"
+          value={search}
+          placeholder="Search field paths…"
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+      {result.truncated && (
+        <p className="notice">
+          Totals cover all changes. Search and filters cover the first 200 by impact.
+        </p>
       )}
-    </details>
+      {(filter || search) && (
+        <small role="status">
+          Showing {rows.length} of {result.changes.length} listed changes
+        </small>
+      )}
+      <Changes rows={rows} />
+      {!rows.length && (
+        <p>
+          {result.changes.length
+            ? 'No paths match these filters.'
+            : 'Both responses have the same observed shape.'}
+        </p>
+      )}
+      <p>
+        Fields present in every baseline object at a path are treated as required. Array order,
+        length and scalar values are ignored.
+      </p>
+      <div className="actions no-print">
+        <Download
+          primary={!revise}
+          filename="compatibility.test.mjs"
+          type="text/javascript"
+          content={() => regressionTest(result.baseline)}
+        >
+          Download regression test
+        </Download>
+        <button onClick={prepareMock}>Mock previous response</button>
+        <Download
+          filename="compatibility.md"
+          type="text/markdown"
+          content={() => compatibilityReport(result)}
+        >
+          Download report
+        </Download>
+        <button onClick={() => window.print()}>Print / PDF</button>
+      </div>
+      <p className="no-print">
+        Save the proposed JSON as <code>response.json</code> beside the test and run{' '}
+        <code>node --test compatibility.test.mjs</code>. Test and report exports include field names
+        but omit original scalar values.
+      </p>
+      <details className="no-print" onToggle={(event) => setSchema(event.currentTarget.open)}>
+        <summary>Inferred baseline schema</summary>
+        {schema && (
+          <>
+            <pre>{serialize()}</pre>
+            <Download filename="baseline.schema.json" type="application/json" content={serialize}>
+              Download JSON Schema
+            </Download>
+          </>
+        )}
+      </details>
+    </section>
   )
 }
 
@@ -37,25 +141,41 @@ export function Compatibility({ onMock }) {
   const [proposed, setProposed] = useState('')
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
-
+  const [expanded, setExpanded] = useState(true)
+  const [comparison, setComparison] = useState(0)
+  const [pendingFiles, setPendingFiles] = useState(0)
+  const reading = pendingFiles > 0
+  function setReading(started) {
+    setPendingFiles((count) => count + (started ? 1 : -1))
+  }
+  const empty = !previous && !proposed
+  const demo =
+    previous === definition.sample && [definition.secondarySample, fixed].includes(proposed)
   function update(before, after) {
     setPrevious(before)
     setProposed(after)
     setResult(null)
     setError('')
+    setExpanded(true)
   }
-  function compare(event) {
-    event.preventDefault()
+  function replace(before, after) {
+    if (!empty && !demo && !window.confirm('Discard your edited responses?')) return
+    update(before, after)
+  }
+  function compare(before = previous, after = proposed) {
+    if (reading) return
+    update(before, after)
     try {
-      setResult(compareResponses(previous, proposed))
-      setError('')
+      setResult(compareResponses(before, after))
+      setExpanded(false)
+      setComparison((n) => n + 1)
     } catch (cause) {
       setError(cause.message)
     }
   }
   function prepareMock() {
     try {
-      onMock(exampleConfig(result.original))
+      onMock(exampleConfig(result.original), proposed)
       setError('')
     } catch (cause) {
       setError(cause.message)
@@ -64,127 +184,102 @@ export function Compatibility({ onMock }) {
   return (
     <section className="compatibility">
       <div className="intro no-print">
-        <p>{definition.description}</p>
+        <p>
+          Catch changes that could break your client. Both JSON responses stay in this tab during
+          comparison.
+        </p>
         <div className="actions">
-          <button onClick={() => update(definition.sample, definition.secondarySample)}>
+          <button
+            disabled={reading}
+            onClick={() => replace(definition.sample, definition.secondarySample)}
+          >
             Load sample data
           </button>
-          <button onClick={() => update('', '')}>Clear</button>
+          {!empty && (
+            <button disabled={reading} onClick={() => replace('', '')}>
+              Clear
+            </button>
+          )}
         </div>
       </div>
-      <form className="panel no-print" onSubmit={compare}>
+      {empty && (
+        <div className="demo-banner no-print">
+          <div>
+            <h2>Will the checkout still work?</h2>
+            <p>Compare two versions of a customer API and see what changed.</p>
+          </div>
+          <button
+            className="primary-button"
+            disabled={reading}
+            onClick={() => compare(definition.sample, definition.secondarySample)}
+          >
+            <Icon name="play" />
+            Try sample comparison
+          </button>
+        </div>
+      )}
+      {result && (
+        <Report
+          key={comparison}
+          result={result}
+          prepareMock={prepareMock}
+          expanded={expanded}
+          edit={() => {
+            setExpanded(!expanded)
+            if (!expanded)
+              requestAnimationFrame(() => document.querySelector('.json-editor textarea')?.focus())
+          }}
+          revise={demo && proposed !== fixed ? () => compare(previous, fixed) : null}
+        />
+      )}
+      {error && !/^(Previous|Proposed) response/.test(error) && (
+        <p className="error-message" role="alert">
+          {error}
+        </p>
+      )}
+      <form
+        hidden={!expanded}
+        className="no-print"
+        onSubmit={(e) => {
+          e.preventDefault()
+          compare()
+        }}
+      >
         <div className="workspace-grid">
-          <label>
-            Previous response
-            <textarea
-              spellCheck="false"
-              value={previous}
-              onChange={(event) => update(event.target.value, proposed)}
-              placeholder='{"user": {"id": 101}}'
-              required
+          {['Previous response', 'Proposed response'].map((label, i) => (
+            <JsonEditor
+              key={label}
+              label={label}
+              value={i ? proposed : previous}
+              placeholder={i ? '{"user": {"id": "101"}}' : '{"user": {"id": 101}}'}
+              onError={(message) => {
+                setError(message)
+                setResult(null)
+              }}
+              error={error.startsWith(label) ? error : ''}
+              setReading={setReading}
+              onChange={(value) => {
+                if (i) setProposed(value)
+                else setPrevious(value)
+                setResult(null)
+                setExpanded(true)
+                setError('')
+              }}
+              onCompare={() => compare()}
             />
-          </label>
-          <label>
-            Proposed response
-            <textarea
-              spellCheck="false"
-              value={proposed}
-              onChange={(event) => update(previous, event.target.value)}
-              placeholder='{"user": {"id": "101"}}'
-              required
-            />
-          </label>
+          ))}
         </div>
         <div className="compare-actions">
-          <span>JSON · Up to 1 MiB per response</span>
-          <button className="primary-button" disabled={!previous.trim() || !proposed.trim()}>
+          <small>Ctrl / ⌘ + Enter to compare</small>
+          <button
+            className="primary-button"
+            disabled={reading || !previous.trim() || !proposed.trim()}
+          >
+            <Icon name="api-compare" />
             Compare responses
           </button>
         </div>
       </form>
-      {error && (
-        <p role="alert" className="error-message">
-          {error}
-        </p>
-      )}
-      {result && (
-        <section className="panel compatibility-result">
-          <h2 role="status">
-            {result.totals.breaking
-              ? 'Potential breaking changes'
-              : result.totals.review
-                ? 'Review the response shape'
-                : 'No breaking changes detected'}
-          </h2>
-          <div className="impact-summary">
-            {Object.entries(impactLabels).map(([impact, label]) => (
-              <span className={impact} key={impact}>
-                {label} · {result.totals[impact]}
-              </span>
-            ))}
-          </div>
-          <p>
-            Fields seen in every baseline object at a path are treated as required. Array order,
-            length and scalar values are ignored.
-          </p>
-          {result.changes.length > 0 && (
-            <div className="changes-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Field</th>
-                    <th>Change</th>
-                    <th>Previous</th>
-                    <th>Proposed</th>
-                    <th>Impact</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.changes.map((change) => (
-                    <tr key={change.path + '/' + change.reason}>
-                      <td>
-                        <code>{change.path}</code>
-                      </td>
-                      <td>{change.reason}</td>
-                      <td>{change.before}</td>
-                      <td>{change.after}</td>
-                      <td className={change.impact}>{impactLabels[change.impact]}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {result.truncated && <p>Showing the first 200 changes by impact.</p>}
-          <SchemaPreview baseline={result.baseline} />
-          <div className="actions no-print">
-            <button
-              onClick={() =>
-                downloadFile('compatibility.md', compatibilityReport(result), 'text/markdown')
-              }
-            >
-              Download report
-            </button>
-            <button
-              onClick={() =>
-                downloadFile(
-                  'compatibility.test.mjs',
-                  regressionTest(result.baseline),
-                  'text/javascript',
-                )
-              }
-            >
-              Download regression test
-            </button>
-            <button onClick={prepareMock}>Mock previous response</button>
-          </div>
-          <p className="no-print">
-            Save the new response as <code>response.json</code> beside the test and run{' '}
-            <code>node --test compatibility.test.mjs</code>. Exports and mocks keep field names and
-            omit original scalar values.
-          </p>
-        </section>
-      )}
     </section>
   )
 }

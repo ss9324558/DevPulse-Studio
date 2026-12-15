@@ -18,6 +18,19 @@ export function workspaceReducer(state, action) {
   switch (action.type) {
     case 'NAVIGATE':
       return { ...state, activeModule: action.module }
+    case 'EDIT_BULLET':
+      if (action.module !== 'resume-matcher' || !draft.result) return state
+      return update({
+        bulletEdited: true,
+        result: {
+          ...draft.result,
+          sections: draft.result.sections.map((section) =>
+            section.title === 'Tailored bullet template'
+              ? { ...section, content: action.value }
+              : section,
+          ),
+        },
+      })
     case 'EDIT':
       return update({
         [action.field]: action.value,
@@ -39,7 +52,13 @@ export function workspaceReducer(state, action) {
         result: null,
       })
     case 'START':
-      return update({ requestId: action.id, status: 'loading', error: '', result: null })
+      return update({
+        bulletEdited: false,
+        requestId: action.id,
+        status: 'loading',
+        error: '',
+        result: null,
+      })
     case 'FINISH':
       if (draft.requestId !== action.id || draft.revision !== action.revision) return state
       return update({

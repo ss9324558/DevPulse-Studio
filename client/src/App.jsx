@@ -8,10 +8,56 @@ import { Compatibility } from './modules/Compatibility.jsx'
 import { ChangeImpact } from './modules/ChangeImpact.jsx'
 import { SettingsModal } from './components/SettingsModal.jsx'
 
+import { Dialog, Icon } from './components/Controls.jsx'
+import { Commands, groups, Navigation } from './components/Navigation.jsx'
+
+const compactQuery = '(max-width:1199px)'
+function compactPreference() {
+  if (window.matchMedia?.(compactQuery).matches) return true
+  try {
+    return window.localStorage.getItem('devpulse.compact') === 'true'
+  } catch {
+    return false
+  }
+}
+
 function Dashboard() {
   const { state, dispatch } = useWorkspace()
   const [apiStatus, setApiStatus] = useState('checking')
-  const [settings, setSettings] = useState(false)
+  const [dialog, setDialog] = useState(null)
+  const [compact, setCompact] = useState(compactPreference)
+  const active = state.activeModule
+  const lastTool = React.useRef(active)
+  function select(key) {
+    if (key && Object.hasOwn(modules, key)) {
+      setDialog(null)
+      dispatch({ type: 'NAVIGATE', module: key })
+    } else setDialog(key)
+  }
+  useEffect(() => {
+    const media = window.matchMedia?.(compactQuery)
+    const resize = () => setCompact(compactPreference())
+    media?.addEventListener('change', resize)
+    return () => media?.removeEventListener('change', resize)
+  }, [])
+  useEffect(() => {
+    const shortcut = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        if (!dialog || dialog === 'commands') setDialog(dialog ? null : 'commands')
+      }
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [dialog])
+  useEffect(() => {
+    setDialog(null)
+    document.title = modules[active].label + ' · DevPulse Studio'
+    if (lastTool.current !== active) {
+      lastTool.current = active
+      document.getElementById('workspace').focus()
+    }
+  }, [active])
   const [attempt, setAttempt] = useState(0)
   const [pendingMock, setPendingMock] = useState(null)
   useEffect(() => {
@@ -38,67 +84,88 @@ function Dashboard() {
     live: 'Live mode',
     unavailable: 'Live AI unavailable',
   }[apiStatus]
+  const local = ['api-compare', 'change-impact'].includes(active)
+  const status = local
+    ? 'Local processing'
+    : apiStatus === 'offline' || apiStatus === 'checking'
+      ? modeLabel
+      : active === 'api-mocker'
+        ? 'Server connected'
+        : apiStatus === 'mock'
+          ? 'Demo analysis'
+          : modeLabel
+  const navigation = {
+    active,
+    select,
+    mode: modeLabel,
+    compact,
+    toggle: () => {
+      setCompact(!compact)
+      if (!window.matchMedia?.(compactQuery).matches) {
+        try {
+          window.localStorage.setItem('devpulse.compact', String(!compact))
+        } catch {
+          /* Continue with the in-memory preference. */
+        }
+      }
+    },
+  }
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#workspace">
+    <div className={compact ? 'app-shell compact' : 'app-shell'}>
+      <a
+        className="skip-link"
+        href="#workspace"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('workspace').focus()
+        }}
+      >
         Skip to workspace
       </a>
       <aside className="sidebar no-print">
-        <div className="brand">
-          <span className="brand-mark">D</span>
-          <div>
-            <strong>DevPulse</strong>
-            <small>Studio</small>
-          </div>
-        </div>
-        <p className="nav-label">Developer workspace</p>
-        <nav aria-label="Modules">
-          {Object.entries(modules).map(([key, module]) => (
-            <button
-              key={key}
-              className={`nav-item ${state.activeModule === key ? 'active' : ''}`}
-              aria-current={state.activeModule === key ? 'page' : undefined}
-              aria-label={module.label}
-              onClick={() => dispatch({ type: 'NAVIGATE', module: key })}
-            >
-              <span className="nav-icon" aria-hidden="true">
-                {module.icon}
-              </span>
-              <span className="nav-text">{module.label}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-footer">
-          <button aria-label="Open provider settings" onClick={() => setSettings(true)}>
-            Settings
-          </button>
-          <p>
-            <span className={`status-dot ${apiStatus}`} />
-            {modeLabel}
-          </p>
-        </div>
+        <Navigation {...navigation} />
       </aside>
-      <main id="workspace" className="main-content">
+      <main id="workspace" tabIndex={-1} className="main-content">
         <header className="topbar">
+          <button
+            className="menu-trigger"
+            aria-label="Open navigation"
+            onClick={() => select('drawer')}
+          >
+            <Icon name="menu" />
+          </button>
           <div>
-            <p className="eyebrow">Developer workspace</p>
+            <p className="eyebrow">
+              {Object.keys(groups).find((name) => groups[name].includes(active))}
+            </p>
             <h1>{title}</h1>
           </div>
-          <div className="mode-badge" role="status">
-            <span className={`status-dot ${apiStatus}`} />
-            {modeLabel}
+          <div className="actions no-print">
+            <div className="mode-badge" role="status">
+              <i className={'dot ' + (local ? 'local' : apiStatus)} />
+              {status}
+            </div>
+            <button
+              className="search-button"
+              aria-label="Search tools"
+              onClick={() => select('commands')}
+            >
+              <Icon name="search" />
+              <kbd>Ctrl / ⌘ K</kbd>
+            </button>
           </div>
         </header>
         {apiStatus === 'offline' && (
           <div className="notice no-print">
-            The API is unavailable. Your inputs are preserved.{' '}
+            The API is unavailable.{' '}
+            {local ? 'Local tools still work.' : 'Your inputs are preserved.'}{' '}
             <button onClick={() => setAttempt((value) => value + 1)}>Retry connection</button>
           </div>
         )}
         <div hidden={state.activeModule !== 'api-compare'}>
           <Compatibility
-            onMock={(config) => {
-              setPendingMock(config)
+            onMock={(config, proposed) => {
+              setPendingMock({ config, proposed })
               dispatch({ type: 'NAVIGATE', module: 'api-mocker' })
             }}
           />
@@ -112,11 +179,16 @@ function Dashboard() {
         {!['api-mocker', 'api-compare', 'change-impact'].includes(state.activeModule) && (
           <AnalysisPanel key={state.activeModule} module={state.activeModule} />
         )}
-        <footer className="page-footer no-print">
-          DevPulse Studio · tools for code, incidents, documentation, careers and APIs
-        </footer>
       </main>
-      {settings && <SettingsModal onClose={() => setSettings(false)} />}
+      {dialog === 'drawer' && (
+        <Dialog title="Navigation" drawer onClose={() => select(null)}>
+          <Navigation {...navigation} drawer />
+        </Dialog>
+      )}
+      {['commands', 'help'].includes(dialog) && (
+        <Commands select={select} help={dialog === 'help'} />
+      )}
+      {dialog === 'settings' && <SettingsModal onClose={() => select(null)} />}
     </div>
   )
 }

@@ -3,19 +3,42 @@ import contractSource from '../../../shared/contracts.js?raw'
 import { REQUEST_LIMIT_BYTES } from '../../../shared/limits.js'
 
 const bytes = (text) => new TextEncoder().encode(text).length
-function parseInput(text, label) {
+export function parseInput(text, label) {
   if (bytes(text) > 1024 * 1024) throw new Error(label + ' exceeds 1 MiB.')
   try {
     return JSON.parse(text)
-  } catch {
-    throw new Error(label + ' must be valid JSON. Check quotes, commas and brackets.')
+  } catch (error) {
+    const position = error.message.match(/position (\d+)/)?.[1]
+    const location = error.message.match(/line \d+ column \d+/i)?.[0]
+    const prefix = text.slice(0, position === undefined ? text.length : Number(position))
+    const point =
+      location ||
+      (position !== undefined || /end of JSON/i.test(error.message)
+        ? 'line ' +
+          prefix.split('\n').length +
+          ' column ' +
+          (prefix.length - prefix.lastIndexOf('\n'))
+        : '')
+    throw new Error(
+      label +
+        ' must be valid JSON' +
+        (point ? ' at ' + point : '') +
+        '. Check quotes, commas and brackets.',
+    )
+  }
+}
+function contract(text, label) {
+  const original = parseInput(text, label)
+  try {
+    return { original, shape: inferContract(original) }
+  } catch (error) {
+    throw new Error(label + ' · ' + error.message)
   }
 }
 
 export function compareResponses(previous, proposed) {
-  const original = parseInput(previous, 'Previous response')
-  const baseline = inferContract(original)
-  const current = inferContract(parseInput(proposed, 'Proposed response'))
+  const { original, shape: baseline } = contract(previous, 'Previous response')
+  const { shape: current } = contract(proposed, 'Proposed response')
   return { ...compareContracts(baseline, current), baseline, original }
 }
 

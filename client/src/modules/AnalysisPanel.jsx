@@ -13,10 +13,23 @@ export function AnalysisPanel({ module }) {
   const draft = state.drafts[module] || blankDraft()
   const { submit, cancel } = useAnalyze(module, draft)
   function edit(field, value) {
+    if (draft.bulletEdited && draft.result && !canReplace()) return
     cancel()
     dispatch({ type: 'EDIT', module, field, value })
   }
+  function canReplace() {
+    if (draft.bulletEdited && draft.result)
+      return window.confirm('Discard the edited bullet and report?')
+    if (!draft.primaryInput && !draft.secondaryInput) return true
+    if (
+      draft.primaryInput === definition.sample &&
+      draft.secondaryInput === (definition.secondarySample || '')
+    )
+      return true
+    return window.confirm('Discard the current input and report?')
+  }
   function sample(primary = definition.sample, secondary = definition.secondarySample) {
+    if (!canReplace()) return
     cancel()
     dispatch({ type: 'SAMPLE', module, primary, secondary })
   }
@@ -46,6 +59,7 @@ export function AnalysisPanel({ module }) {
           )}
           <button
             onClick={() => {
+              if (!canReplace()) return
               cancel()
               dispatch({ type: 'CLEAR', module })
             }}
@@ -73,7 +87,9 @@ export function AnalysisPanel({ module }) {
           </div>
         </div>
       )}
-      {module === 'log-analyzer' && <LogGroups onSelect={(value) => edit('primaryInput', value)} />}
+      {module === 'log-analyzer' && (
+        <LogGroups onSelect={(value) => canReplace() && edit('primaryInput', value)} />
+      )}
       {module === 'readme-gen' && (
         <RepoPanel
           metadata={draft.secondaryInput}
@@ -87,7 +103,7 @@ export function AnalysisPanel({ module }) {
           className="panel input-panel no-print"
           onSubmit={(event) => {
             event.preventDefault()
-            submit()
+            if (!draft.bulletEdited || !draft.result || canReplace()) submit()
           }}
         >
           <div className="panel-heading">
@@ -123,7 +139,12 @@ export function AnalysisPanel({ module }) {
             {draft.status === 'loading' ? 'Analyzing…' : 'Analyze input →'}
           </button>
         </form>
-        <ResultPanel draft={draft} onTransfer={transfer} />
+        <ResultPanel
+          key={draft.requestId || draft.revision}
+          onBullet={(value) => dispatch({ type: 'EDIT_BULLET', module, value })}
+          draft={draft}
+          onTransfer={transfer}
+        />
       </div>
     </>
   )
