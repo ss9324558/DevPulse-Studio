@@ -1,3 +1,4 @@
+import { readProviderSession } from './services/providerSession.js'
 export const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 
 export async function api(path, { body: payload, headers, ...options } = {}) {
@@ -22,8 +23,7 @@ export async function api(path, { body: payload, headers, ...options } = {}) {
 }
 
 export async function analyze(payload, options = {}) {
-  const provider = sessionStorage.getItem('devpulse.provider')
-  const key = sessionStorage.getItem('devpulse.key')
+  const { provider, key } = readProviderSession()
   return api('/api/analyze', {
     method: 'POST',
     body: payload,

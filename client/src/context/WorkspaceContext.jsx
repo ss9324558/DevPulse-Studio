@@ -1,3 +1,4 @@
+import { ANALYSIS_CHARACTERS } from '../../../shared/limits.js'
 import React, { createContext, useContext, useReducer, useEffect } from 'react'
 import { initialWorkspace, workspaceReducer } from './workspace.js'
 import { modules } from '../../../shared/samples.js'
@@ -26,7 +27,7 @@ export function WorkspaceProvider({ children }) {
     if (route() !== state.activeModule) history.pushState(null, '', '#' + state.activeModule)
   }, [state.activeModule])
   function transferPayload(module, payload, source) {
-    if (typeof payload !== 'string' || !payload.trim() || payload.length > 30000)
+    if (typeof payload !== 'string' || !payload.trim() || payload.length > ANALYSIS_CHARACTERS)
       throw new Error('Transfer must contain 1–30,000 characters. Select fewer files.')
     dispatch({ type: 'TRANSFER', module, payload, source })
   }

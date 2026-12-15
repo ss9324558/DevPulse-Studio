@@ -2,6 +2,7 @@ export const blankDraft = () => ({
   primaryInput: '',
   secondaryInput: '',
   result: null,
+  bulletEdited: false,
   status: 'idle',
   error: '',
   revision: 0,
@@ -9,6 +10,26 @@ export const blankDraft = () => ({
   source: null,
 })
 export const initialWorkspace = { activeModule: 'api-compare', drafts: {}, pending: null }
+
+// A new input revision invalidates every result and request tied to the old text.
+// Start from a fresh draft so stale errors and edited flags cannot cross revisions.
+function revisedDraft(draft, inputs = {}) {
+  return { ...blankDraft(), revision: draft.revision + 1, ...inputs }
+}
+
+function acceptTransfer(state, { module, payload, source }) {
+  const draft = state.drafts[module] ?? blankDraft()
+  return {
+    ...state,
+    activeModule: module,
+    pending: null,
+    drafts: {
+      ...state.drafts,
+      [module]: revisedDraft(draft, { primaryInput: payload, source }),
+    },
+  }
+}
+
 export function workspaceReducer(state, action) {
   const draft = state.drafts[action.module] || blankDraft()
   const update = (patch) => ({
@@ -32,25 +53,25 @@ export function workspaceReducer(state, action) {
         },
       })
     case 'EDIT':
-      return update({
-        [action.field]: action.value,
-        revision: draft.revision + 1,
-        requestId: null,
-        status: 'idle',
-        error: '',
-        result: null,
-      })
+      return update(
+        revisedDraft(draft, {
+          primaryInput: draft.primaryInput,
+          secondaryInput: draft.secondaryInput,
+          source: draft.source,
+          [action.field]: action.value,
+        }),
+      )
     case 'SAMPLE':
-      return update({
-        primaryInput: action.primary,
-        secondaryInput: action.secondary || '',
-        revision: draft.revision + 1,
-        requestId: null,
-        source: null,
-        status: 'idle',
-        error: '',
-        result: null,
-      })
+      return update(
+        revisedDraft(draft, {
+          primaryInput: action.primary,
+          secondaryInput: action.secondary || '',
+        }),
+      )
+    case 'CLEAR':
+      return update(revisedDraft(draft))
+    case 'TRANSFER_ERROR':
+      return update({ error: action.error })
     case 'START':
       return update({
         bulletEdited: false,
@@ -60,7 +81,13 @@ export function workspaceReducer(state, action) {
         result: null,
       })
     case 'FINISH':
-      if (draft.requestId !== action.id || draft.revision !== action.revision) return state
+      // A retry can share a revision, but only its own request ID may finish it.
+      if (
+        draft.status !== 'loading' ||
+        draft.requestId !== action.id ||
+        draft.revision !== action.revision
+      )
+        return state
       return update({
         result: action.result,
         error: action.error || '',
@@ -71,48 +98,16 @@ export function workspaceReducer(state, action) {
       return draft.requestId === action.id ? update({ requestId: null, status: 'idle' }) : state
     case 'TRANSFER': {
       const transfer = { module: action.module, payload: action.payload, source: action.source }
-      if (draft.primaryInput && draft.primaryInput !== action.payload)
+      // A transfer replaces both inputs. Protect notes even if the primary text
+      // is empty or is the same as the incoming text.
+      if (draft.secondaryInput || (draft.primaryInput && draft.primaryInput !== action.payload))
         return { ...state, activeModule: action.module, pending: transfer }
-      return {
-        ...update({
-          primaryInput: action.payload,
-          secondaryInput: '',
-          result: null,
-          source: action.source,
-          revision: draft.revision + 1,
-          requestId: null,
-          status: 'idle',
-        }),
-        activeModule: action.module,
-        pending: null,
-      }
+      return acceptTransfer(state, transfer)
     }
-    case 'APPLY_TRANSFER': {
-      if (!state.pending) return state
-      const target = state.drafts[state.pending.module] || blankDraft()
-      return {
-        ...state,
-        drafts: {
-          ...state.drafts,
-          [state.pending.module]: {
-            ...target,
-            primaryInput: state.pending.payload,
-            secondaryInput: '',
-            result: null,
-            error: '',
-            source: state.pending.source,
-            revision: target.revision + 1,
-            requestId: null,
-            status: 'idle',
-          },
-        },
-        pending: null,
-      }
-    }
+    case 'APPLY_TRANSFER':
+      return state.pending ? acceptTransfer(state, state.pending) : state
     case 'DISMISS_TRANSFER':
       return { ...state, pending: null }
-    case 'CLEAR':
-      return update({ ...blankDraft(), revision: draft.revision + 1 })
     default:
       return state
   }

@@ -119,10 +119,10 @@ We used those cases to build a shared comparison engine for the React client, Ex
 
 | Run from the repository root      | Recorded local result                                                                                                                  |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run verify`                  | 181 tests passed across 12 files, including 50 synthetic response pairs. Vite built 57 modules.                                        |
-| `npm run benchmark:compatibility` | Two 1 MiB inputs with 12,000 orders each. Both planted changes were detected in all 10 runs. Median Node processing time was 50.95 ms. |
+| `npm run verify`                  | 197 tests passed across 13 files, including 50 synthetic response pairs. Vite built 61 modules.                                        |
+| `npm run benchmark:compatibility` | Two 1 MiB inputs with 12,000 orders each. Both planted changes were detected in all 10 runs. Median Node processing time was 75.38 ms. |
 | `npm run benchmark:mock`          | 3,600 in-process calls across 36 workload combinations. Every hit count matched.                                                       |
-| `npm run codegraph`               | 43 application nodes, 78 local imports and zero unresolved imports.                                                                    |
+| `npm run codegraph`               | 48 application nodes, 99 local imports and zero unresolved imports.                                                                    |
 | `npm run format:check`            | Prettier formatting passed.                                                                                                            |
 
 The benchmarks measure local computation. We exercised the production client in jsdom with Express and simulated GitHub responses. Real-browser rendering, PDF layout, live GitHub calls, TCP transport and developer time savings remain unverified. The [build log](./codex_evidence.md) records the checks and environment limits.
@@ -135,4 +135,4 @@ For the optional TCP check on a machine that allows local listeners, run `DEVPUL
 - **API Mocker** transfers field names and placeholder values from the comparison. Registration and validation each accept up to 100 KiB. Temporary endpoints live in server memory for 30 minutes or until deletion or restart.
 - **Analysis** uses deterministic rules and templates for Code Auditor, Log Analyzer, README Generator and Resume Matcher. Live Gemini and Groq adapters are unavailable. The diagram preview supports a limited Mermaid flowchart subset.
 
-[Architecture and API contracts](./DESIGN.md) · [Build progress](./docs/build-progress.md) · [Contributor instructions](./AGENT.md) · [Local tooling](./docs/mcp-local.md)
+[Architecture and API contracts](./DESIGN.md) · [Build progress](./docs/build-progress.md) · [Developer guide](./docs/developer-guide.md) · [Contributor instructions](./AGENT.md) · [Local tooling](./docs/mcp-local.md)

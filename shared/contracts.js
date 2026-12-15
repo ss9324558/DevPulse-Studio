@@ -1,4 +1,9 @@
+// This file is embedded verbatim in downloaded Node tests. Keep it dependency-free.
+export const MAX_CHANGES = 200
+
 // Each node represents all observations at a path, including every item in an array.
+// A null-prototype dictionary treats names like "constructor" as ordinary JSON keys.
+// Arrays preserve the first-seen type order and serialize directly into test fixtures.
 function node() {
   return { types: [], objects: 0, fields: Object.create(null), items: null }
 }
@@ -29,16 +34,19 @@ export function inferContract(value) {
   return root
 }
 
-function fieldPath(path, key) {
+export function fieldPath(path, key) {
   return /^[a-zA-Z_$][\w$]*$/.test(key) ? path + '.' + key : path + '[' + JSON.stringify(key) + ']'
 }
 
 export function compareContracts(baseline, current) {
+  // Bound each priority independently so a later break can displace an earlier addition.
+  // Always count the full traversal, even when the visible report is already full.
   const groups = { breaking: [], review: [], added: [] }
   const totals = { breaking: 0, review: 0, added: 0 }
   function report(impact, path, reason, before, after) {
     totals[impact]++
-    if (groups[impact].length < 200) groups[impact].push({ impact, path, reason, before, after })
+    if (groups[impact].length < MAX_CHANGES)
+      groups[impact].push({ impact, path, reason, before, after })
   }
   const describe = (schema) => schema.types.join(' | ')
   function visit(oldNode, newNode, path) {
@@ -51,6 +59,8 @@ export function compareContracts(baseline, current) {
       for (const [key, field] of Object.entries(oldNode.fields)) {
         const next = newNode.fields[key]
         const child = fieldPath(path, key)
+        // Only objects can contribute a field. Nulls in mixed arrays must not
+        // turn an otherwise required key into an optional one.
         const required = field.present === oldNode.objects
         if (!next) {
           report(
@@ -85,7 +95,7 @@ export function compareContracts(baseline, current) {
     }
   }
   visit(baseline, current, '$')
-  const changes = [...groups.breaking, ...groups.review, ...groups.added].slice(0, 200)
+  const changes = [...groups.breaking, ...groups.review, ...groups.added].slice(0, MAX_CHANGES)
   return {
     changes,
     totals,

@@ -1,49 +1,28 @@
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { parseInput } from '../services/compatibility.js'
+import { bytes as utf8Bytes, formatJson, jsonTokens } from '../services/jsonInput.js'
+import { LOCAL_JSON_BYTES } from '../../../shared/limits.js'
 import { Icon, CopyButton } from './Controls.jsx'
 
-const tokens = /"(?:[^"\\]|\\.)*"|[{}\[\]:,]|[^\s"{}\[\]:,]+/g
-// Reindent valid JSON without converting numbers, escapes or duplicate keys.
-export function formatJson(text, label) {
-  parseInput(text, label)
-  let depth = 0,
-    output = '',
-    previous = ''
-  for (const [token] of text.matchAll(tokens)) {
-    const closes = token === '}' || token === ']'
-    const opened = previous === '{' || previous === '['
-    if (closes) depth--
-    if ((closes && !opened) || (!closes && opened) || previous === ',')
-      output += '\n' + '  '.repeat(depth)
-    if (previous === ':') output += ' '
-    output += token
-    if (output.length > 1048576) throw new Error(label + ' would exceed 1 MiB after formatting.')
-    if ((token === '{' || token === '[') && ++depth > 65)
-      throw new Error(label + ' exceeds the supported depth.')
-    previous = token
-  }
-  parseInput(output, label)
-  return output
+// The text area remains usable without highlighting. Bound the number of
+// rendered spans so a large paste cannot create a DOM node per JSON token.
+function tokenKind(value, following) {
+  if (value.startsWith('"')) return /^\s*:/.test(following) ? 'key' : 'string'
+  if (/^[\d-]/.test(value)) return 'number'
+  if (/^(true|false|null)$/.test(value)) return 'literal'
+  return ''
 }
+
 function highlight(text) {
   if (!text || text.length > 32768) return null
   const parts = []
   let end = 0
-  for (const match of text.matchAll(tokens)) {
+  for (const match of text.matchAll(jsonTokens)) {
     const value = match[0],
       index = match.index
     if (parts.length > 6000) return null
     parts.push(text.slice(end, index))
     end = index + value.length
-    const kind = value.startsWith('"')
-      ? /^\s*:/.test(text.slice(end))
-        ? 'key'
-        : 'string'
-      : /^[\d-]/.test(value)
-        ? 'number'
-        : /^(true|false|null)$/.test(value)
-          ? 'literal'
-          : ''
+    const kind = tokenKind(value, text.slice(end))
     parts.push(
       <span key={index} className={kind}>
         {value}
@@ -69,7 +48,7 @@ export function JsonEditor({
     file = useRef(null)
   const [busy, setBusy] = useState(false)
   const [first, setFirst] = useState(1)
-  const bytes = useMemo(() => new TextEncoder().encode(value).length, [value])
+  const bytes = useMemo(() => utf8Bytes(value), [value])
   const lines = useMemo(() => {
     let n = 1
     for (let i = 0; i < value.length; i++) if (value[i] === '\n') n++
@@ -89,7 +68,7 @@ export function JsonEditor({
     const selected = event.target.files[0]
     if (!selected) return
     event.target.value = ''
-    if (selected.size > 1048576) return onError(label + ' exceeds 1 MiB.')
+    if (selected.size > LOCAL_JSON_BYTES) return onError(label + ' exceeds 1 MiB.')
     if (value && !window.confirm('Replace the ' + label.toLowerCase() + ' with this file?')) return
     setBusy(true)
     setReading(true)
@@ -162,7 +141,7 @@ export function JsonEditor({
           readOnly={busy}
           required
           spellCheck="false"
-          aria-invalid={!!error || bytes > 1048576}
+          aria-invalid={!!error || bytes > LOCAL_JSON_BYTES}
           aria-describedby={id + '-status'}
           onScroll={sync}
           value={value}
@@ -176,7 +155,7 @@ export function JsonEditor({
           }}
         />
       </div>
-      <small id={id + '-status'} className={bytes > 1048576 ? 'breaking' : ''}>
+      <small id={id + '-status'} className={bytes > LOCAL_JSON_BYTES ? 'breaking' : ''}>
         {busy ? 'Reading file…' : bytes.toLocaleString() + ' bytes / 1 MiB'}
       </small>
       {error && (

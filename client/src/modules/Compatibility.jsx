@@ -11,6 +11,8 @@ import { Download, Icon } from '../components/Controls.jsx'
 import { JsonEditor } from '../components/JsonEditor.jsx'
 import { Changes, impacts } from '../components/Changes.jsx'
 
+import { MAX_CHANGES } from '../../../shared/contracts.js'
+
 const definition = modules['api-compare']
 const revision = JSON.parse(definition.secondarySample)
 revision.user = { ...JSON.parse(definition.sample).user, fullName: revision.user.fullName }
@@ -22,10 +24,9 @@ function Report({ result, prepareMock, revise, edit, expanded }) {
   const [schema, setSchema] = useState(false)
   const heading = React.useRef(null)
   React.useEffect(() => heading.current.focus(), [result])
+  const query = search.trim().toLowerCase()
   const rows = result.changes.filter(
-    (row) =>
-      (!filter || row.impact === filter) &&
-      row.path.toLowerCase().includes(search.trim().toLowerCase()),
+    (row) => (!filter || row.impact === filter) && row.path.toLowerCase().includes(query),
   )
   const serialize = () => JSON.stringify(jsonSchema(result.baseline), null, 2)
   const status = result.totals.breaking ? 'breaking' : result.totals.review ? 'review' : 'added'
@@ -77,7 +78,7 @@ function Report({ result, prepareMock, revise, edit, expanded }) {
       </div>
       {result.truncated && (
         <p className="notice">
-          Totals cover all changes. Search and filters cover the first 200 by impact.
+          Totals cover all changes. Search and filters cover the first {MAX_CHANGES} by impact.
         </p>
       )}
       {(filter || search) && (

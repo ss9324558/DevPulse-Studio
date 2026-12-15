@@ -164,3 +164,63 @@ describe('temporary mock endpoints', () => {
     expect(store.validate({ endpointId, payload: [] }).valid).toBe(false)
   })
 })
+
+describe('compiled mock contracts', () => {
+  it('reports actual counts, inherited field names and unambiguous paths', async () => {
+    const app = createApp({ env: {} })
+    const { body } = await register(app, {
+      name: 'settings',
+      schema: { toString: 'string' },
+      count: 2,
+    })
+    const response = await validate(app, body.endpointId, [{ 'user.id': true }])
+    expect(response.body.mismatches).toEqual([
+      { path: '$.length', expected: '2', actual: '1' },
+      { path: '$[0].toString', expected: 'string', actual: 'missing' },
+      { path: '$[0]["user.id"]', expected: 'no extra fields', actual: 'boolean' },
+    ])
+  })
+  it('signals omitted rows and distinguishes a full report from an incomplete one', () => {
+    const store = createMockStore()
+    const { endpointId } = store.register({
+      name: 'limit',
+      count: 100,
+      schema: { a: 'number', b: 'number' },
+    })
+    const payload = Array.from({ length: 100 }, () => ({}))
+    const full = store.validate({ endpointId, payload })
+    expect(full.mismatches).toHaveLength(200)
+    expect(full.truncated).toBe(false)
+    payload[99].extra = 1
+    const partial = store.validate({ endpointId, payload })
+    expect(partial.truncated).toBe(true)
+    expect(partial.mismatches).toHaveLength(200)
+    const rows = Array.from({ length: 101 }, () => ({ a: 0, b: 0 }))
+    expect(store.validate({ endpointId, payload: rows })).toMatchObject({
+      valid: false,
+      truncated: true,
+    })
+  })
+  it('keeps enum choices immutable across calls and distinguishes boolean and string members', async () => {
+    const store = createMockStore({ sleep: async () => {} })
+    const values = [false]
+    const { endpointId } = store.register({ name: 'flags', schema: { flag: values } })
+    values[0] = 'false'
+    expect((await store.invoke(endpointId, 'GET')).payload).toEqual([{ flag: false }])
+    expect(store.validate({ endpointId, payload: [{ flag: false }] }).valid).toBe(true)
+    expect(store.validate({ endpointId, payload: [{ flag: 'false' }] }).valid).toBe(false)
+  })
+  it('does not signal missing diagnostics when only allowed additions exceed the limit', () => {
+    const store = createMockStore()
+    const { endpointId } = store.register({ name: 'nested', example: {} })
+    const payload = Object.fromEntries(
+      Array.from({ length: 201 }, (_, index) => ['key' + index, 0]),
+    )
+    expect(store.validate({ endpointId, payload })).toMatchObject({
+      valid: true,
+      truncated: false,
+      warnings: [],
+      mismatches: [],
+    })
+  })
+})

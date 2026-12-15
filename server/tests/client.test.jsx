@@ -33,6 +33,58 @@ const result = {
 }
 
 describe('developer workspace UI', () => {
+  it('ignores a repository response when the URL changes during a read', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    const pending = Promise.withResolvers()
+    api.mockReturnValueOnce(pending.promise)
+    render(<App />)
+    click('README Generator')
+    const input = screen.getByLabelText('Public GitHub URL')
+    fireEvent.change(input, { target: { value: 'https://github.com/demo/first' } })
+    click('Fetch repository')
+    fireEvent.change(input, { target: { value: 'https://github.com/demo/second' } })
+    expect(api.mock.calls[0][1].signal.aborted).toBe(true)
+    pending.resolve({ name: 'First', tree: [] })
+    await screen.findAllByText('Mock mode')
+    expect(screen.getByLabelText('Repository metadata').value).toBe('')
+  })
+  it('keeps a replacement comparison paired while deleting the previous endpoint', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const endpoint = { endpointId: 'first', url: '/one', expiresAt: Date.now() + 60000 }
+    api
+      .mockResolvedValueOnce(endpoint)
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValueOnce({ ...endpoint, endpointId: 'second', url: '/two' })
+    render(<App />)
+    click('API Mocker')
+    click('Register endpoint')
+    await screen.findByText('Delete endpoint')
+    click('API Compatibility')
+    click('Try sample comparison')
+    click('Mock previous response')
+    click('Use response shape')
+    click('Delete endpoint')
+    await waitFor(() => expect(screen.queryByText('Delete endpoint')).toBeNull())
+    click('Register endpoint')
+    await screen.findByText('Use proposed response')
+    click('Use proposed response')
+    expect(screen.getByLabelText('Sample response JSON').value).toBe(
+      modules['api-compare'].secondarySample,
+    )
+  })
+  it('rejects numbers that would silently become null during mock submission', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('API Mocker')
+    fireEvent.change(screen.getByLabelText('JSON configuration *'), {
+      target: { value: '{"name":"n","example":{"value":1e400}}' },
+    })
+    click('Register endpoint')
+    expect((await screen.findByRole('alert')).textContent).toContain('finite numbers')
+    expect(api).not.toHaveBeenCalled()
+  })
+
   it('stores only the desktop sidebar preference and traps focus in the navigation drawer', async () => {
     health.mockResolvedValue({ mockMode: true })
     render(<App />)
@@ -65,6 +117,11 @@ describe('developer workspace UI', () => {
     })
     await screen.findByText('Direct importers (60)')
     expect(screen.getAllByRole('button', { name: /^Explore / })).toHaveLength(50)
+    const picker = screen.getByLabelText('Changed file')
+    expect(picker.options).toHaveLength(50)
+    click('Next page of files')
+    expect(screen.getByLabelText('Changed file').value).toBe('root.js')
+    expect(screen.getByLabelText('Changed file').options).toHaveLength(12)
     click('Next page of Direct importers')
     click('importer59.js')
     expect(screen.getByLabelText('Changed file').value).toBe('importer59.js')

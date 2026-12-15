@@ -1,15 +1,17 @@
 import React, { useState } from 'react'
 import { Dialog } from './Controls.jsx'
+import { readProviderSession, saveProviderSession } from '../services/providerSession.js'
 export function SettingsModal({ onClose }) {
-  const [provider, setProvider] = useState(sessionStorage.getItem('devpulse.provider') || 'gemini')
-  const [key, setKey] = useState(sessionStorage.getItem('devpulse.key') || '')
-  const [error, setError] = useState('')
+  const [session] = useState(readProviderSession)
+  const [provider, setProvider] = useState(session.provider || 'gemini')
+  const [key, setKey] = useState(session.key || '')
+  const [error, setError] = useState(
+    session.available ? '' : 'Session storage is unavailable in this browser.',
+  )
   function save(event) {
     event.preventDefault()
     try {
-      sessionStorage.setItem('devpulse.provider', provider)
-      if (key) sessionStorage.setItem('devpulse.key', key)
-      else sessionStorage.removeItem('devpulse.key')
+      saveProviderSession(provider, key)
       onClose()
     } catch {
       setError('Session storage is unavailable in this browser.')

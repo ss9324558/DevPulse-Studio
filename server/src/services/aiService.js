@@ -1,3 +1,4 @@
+import { ANALYSIS_CHARACTERS } from '../../../shared/limits.js'
 import { analyzeInMockMode, MODULES } from './mockAi.js'
 
 export function validateAnalysis(body, provider) {
@@ -11,8 +12,8 @@ export function validateAnalysis(body, provider) {
   for (const field of ['primaryInput', 'secondaryInput']) {
     if (body[field] !== undefined && typeof body[field] !== 'string')
       return `${field} must be a string when provided`
-    if (typeof body[field] === 'string' && body[field].length > 30_000)
-      return `${field} must be at most 30000 characters`
+    if (typeof body[field] === 'string' && body[field].length > ANALYSIS_CHARACTERS)
+      return `${field} must be at most ${ANALYSIS_CHARACTERS} characters`
   }
   if (body.module === 'resume-matcher' && !body.secondaryInput?.trim())
     return 'secondaryInput must contain the job description'

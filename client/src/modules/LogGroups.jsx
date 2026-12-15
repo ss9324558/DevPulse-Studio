@@ -1,3 +1,4 @@
+import { ANALYSIS_CHARACTERS } from '../../../shared/limits.js'
 import React, { useState } from 'react'
 import { groupLogErrors } from '../../../shared/logs.js'
 
@@ -22,7 +23,7 @@ export function Frequency({ groups, onSelect }) {
             {group.message.length > 240 ? group.message.slice(0, 240) + '…' : group.message}
           </pre>
           {onSelect &&
-            (group.message.length <= 30000 ? (
+            (group.message.length <= ANALYSIS_CHARACTERS ? (
               <button onClick={() => onSelect(group.message)}>
                 Replace input with line {group.firstLine}
               </button>

@@ -53,3 +53,13 @@ it('handles deep dependency chains iteratively and rejects unknown nodes', () =>
     buildGraph({ nodes: ['index.js'], edges: [{ from: 'index.js', to: 'absent' }] }),
   ).toThrow('missing file')
 })
+
+it('separates a self-cycle from affected files and rejects stale selections', () => {
+  const graph = buildGraph({ nodes: ['index.js'], edges: [{ from: 'index.js', to: 'index.js' }] })
+  expect(impactOf(graph, 'index.js')).toMatchObject({
+    direct: [],
+    indirect: [],
+    cycle: ['index.js'],
+  })
+  expect(() => impactOf(graph, 'old.js')).toThrow('current import map')
+})

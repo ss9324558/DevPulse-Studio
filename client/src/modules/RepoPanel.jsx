@@ -1,3 +1,4 @@
+import { ANALYSIS_CHARACTERS } from '../../../shared/limits.js'
 import React, { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { sampleFiles } from '../../../shared/samples.js'
@@ -43,10 +44,9 @@ export function RepoPanel({ metadata, revision, onLoad, onTransfer }) {
       running.current?.abort()
     }
   }, [revision])
-  const repository = parseRepositoryContext(metadata)
-  const paths = repository?.paths.filter((path) =>
-    path.toLowerCase().includes(query.trim().toLowerCase()),
-  )
+  const repository = React.useMemo(() => parseRepositoryContext(metadata), [metadata])
+  const normalizedQuery = query.trim().toLowerCase()
+  const paths = repository?.paths.filter((path) => path.toLowerCase().includes(normalizedQuery))
   async function load() {
     running.current?.abort()
     const controller = new AbortController()
@@ -59,8 +59,8 @@ export function RepoPanel({ metadata, revision, onLoad, onTransfer }) {
       })
       if (controller.signal.aborted) return
       const context = JSON.stringify({ ...repo, repoUrl })
-      if (context.length > 30000) throw new Error('Repository metadata exceeds the input limit.')
-      setSelected([])
+      if (context.length > ANALYSIS_CHARACTERS)
+        throw new Error('Repository metadata exceeds the input limit.')
       onLoad(repo.description || repo.name, context)
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause.message)
@@ -100,7 +100,13 @@ export function RepoPanel({ metadata, revision, onLoad, onTransfer }) {
         Public GitHub URL
         <input
           value={repoUrl}
-          onChange={(event) => setRepoUrl(event.target.value)}
+          onChange={(event) => {
+            // Do not populate the editor from a URL the user has already changed.
+            running.current?.abort()
+            setBusy(false)
+            setError('')
+            setRepoUrl(event.target.value)
+          }}
           placeholder="https://github.com/owner/repo"
         />
       </label>

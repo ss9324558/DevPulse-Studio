@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api.js'
 import { pullImpact } from '../../../shared/impact.js'
 
+import { FileGroup, FilePage } from '../components/GraphFiles.jsx'
+
 const example = {
   repository: 'Sample pull request',
   number: 12,
@@ -108,14 +110,18 @@ export function PullRequest({ graph, sampleGraph, onSelect }) {
           )}
           <details>
             <summary>Changed paths</summary>
-            <ul className="file-list">
-              {pull.files.map((file) => (
-                <li key={file.path}>
-                  {file.status} · {file.previousPath && file.previousPath + ' → '}
-                  {file.path}
-                </li>
-              ))}
-            </ul>
+            <FilePage items={pull.files} title="changed paths">
+              {(visible) => (
+                <ul className="file-list">
+                  {visible.map((file) => (
+                    <li key={file.path}>
+                      {file.status} · {file.previousPath && file.previousPath + ' → '}
+                      {file.path}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </FilePage>
           </details>
           {!impact && <p>Open an import map for this repository below to see affected files.</p>}
           {impact && (
@@ -127,11 +133,15 @@ export function PullRequest({ graph, sampleGraph, onSelect }) {
               {impact.unmatched.length > 0 && (
                 <details>
                   <summary>Outside the map ({impact.unmatched.length})</summary>
-                  <ul className="file-list">
-                    {impact.unmatched.map((name) => (
-                      <li key={name}>{name}</li>
-                    ))}
-                  </ul>
+                  <FilePage items={impact.unmatched} title="unmatched paths">
+                    {(visible) => (
+                      <ul className="file-list">
+                        {visible.map((name) => (
+                          <li key={name}>{name}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </FilePage>
                 </details>
               )}
               <div className="workspace-grid">
@@ -139,18 +149,7 @@ export function PullRequest({ graph, sampleGraph, onSelect }) {
                   ['Changed files in map', impact.matched],
                   ['Other affected files', impact.affected],
                 ].map(([title, names]) => (
-                  <section className="finding" key={title}>
-                    <h3>
-                      {title} ({names.length})
-                    </h3>
-                    <div className="file-list">
-                      {names.map((name) => (
-                        <button key={name} onClick={() => onSelect(name)}>
-                          {name}
-                        </button>
-                      ))}
-                    </div>
-                  </section>
+                  <FileGroup title={title} key={title} names={names} select={onSelect} />
                 ))}
               </div>
             </>

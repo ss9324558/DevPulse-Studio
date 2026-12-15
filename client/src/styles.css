@@ -1,3 +1,4 @@
+/* Theme and base typography */
 :root {
   color-scheme: dark;
   --background: #0b1020;
@@ -215,6 +216,8 @@ summary {
 .skip-link:focus {
   top: 8px;
 }
+
+/* Workspace navigation */
 .app-shell {
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
@@ -314,6 +317,8 @@ nav > div + div {
 .compact .sidebar .nav-item {
   justify-content: center;
 }
+
+/* Shared workspace and panel layout */
 .main-content {
   min-width: 0;
   max-width: 1560px;
@@ -450,6 +455,8 @@ details.repo-panel[open] > * + * {
   margin-top: 6px;
   color: #c2c8e1;
 }
+
+/* JSON editors. Keep the gutter, overlay and textarea line height in sync with JsonEditor. */
 .json-editor {
   padding: 0;
   overflow: hidden;
@@ -571,6 +578,8 @@ details.repo-panel[open] > * + * {
 .literal {
   color: #d3aeff;
 }
+
+/* Comparison controls and field changes */
 .compare-actions {
   justify-content: flex-end;
   margin-top: 20px;
@@ -619,6 +628,8 @@ details.repo-panel[open] > * + * {
 .arrow {
   color: var(--focus);
 }
+
+/* Notices, analysis forms and findings */
 .notice,
 .error-message,
 .empty-result {
@@ -704,6 +715,8 @@ progress {
 .flowchart {
   width: 100%;
 }
+
+/* Repository paths and importer map */
 .file-list {
   display: flex;
   flex-direction: column;
@@ -757,6 +770,8 @@ progress {
   font: 0.92em var(--mono);
   min-height: max(44px, 3em);
 }
+
+/* Dialogs and mobile navigation */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -779,6 +794,8 @@ progress {
 body:has(.modal-backdrop) {
   overflow: hidden;
 }
+
+/* Responsive layout, accessibility preferences and print */
 @media (max-width: 1199px) {
   .main-content {
     padding: 24px;

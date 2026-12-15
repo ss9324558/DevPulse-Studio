@@ -1,3 +1,4 @@
+import { ANALYSIS_CHARACTERS } from '../../../shared/limits.js'
 import React from 'react'
 export function InputPanel({
   label,
@@ -6,7 +7,7 @@ export function InputPanel({
   placeholder = '',
   required = false,
   readOnly = false,
-  maxLength = 30000,
+  maxLength = ANALYSIS_CHARACTERS,
 }) {
   const id = React.useId()
   return (

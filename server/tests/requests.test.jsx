@@ -2,6 +2,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { analyze } from '../../client/src/api.js'
 import App from '../../client/src/App.jsx'
 
 afterEach(() => {
@@ -51,4 +52,21 @@ it('times out a stalled analysis, cancels on navigation and allows a fresh retry
   click('Analyze input →')
   await screen.findByText('Retry complete')
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('allows default analysis without credentials if session storage is blocked', async () => {
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new Error('Blocked')
+  })
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ success: true }))
+    .mockResolvedValueOnce(Response.json({ success: true, mockMode: true }))
+  vi.stubGlobal('fetch', fetch)
+  await analyze({ module: 'log-analyzer', primaryInput: 'Error' })
+  expect(fetch.mock.calls[0][1].headers).toEqual({ 'Content-Type': 'application/json' })
+  render(<App />)
+  click('Open provider settings')
+  expect(screen.getByRole('alert').textContent).toContain('Session storage is unavailable')
+  await screen.findAllByText('Mock mode')
 })

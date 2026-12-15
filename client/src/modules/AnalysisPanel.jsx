@@ -38,10 +38,8 @@ export function AnalysisPanel({ module }) {
       transferPayload(action.targetModule, action.payload, definition.label)
     } catch (error) {
       dispatch({
-        type: 'FINISH',
+        type: 'TRANSFER_ERROR',
         module,
-        id: draft.requestId,
-        revision: draft.revision,
         error: error.message,
       })
     }

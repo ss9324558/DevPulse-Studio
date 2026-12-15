@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react'
+import { MOCK_ROWS } from '../../../shared/limits.js'
+import { stringifyRequest } from '../services/jsonInput.js'
+
 export function Expiry({ at }) {
   const end = new Date(at).getTime()
   const [now, setNow] = useState(Date.now)
@@ -20,6 +23,8 @@ export function Expiry({ at }) {
   )
 }
 export function MockSettings({ config, onChange, disabled }) {
+  const [error, setError] = useState('')
+  useEffect(() => setError(''), [config])
   let data
   try {
     data = JSON.parse(config)
@@ -34,10 +39,18 @@ export function MockSettings({ config, onChange, disabled }) {
     )
   )
     return <p>Check the name, method and numeric settings in the JSON configuration.</p>
-  const update = (field, value) =>
-    onChange(JSON.stringify({ ...data, [field]: value }, null, 2), true)
+  function update(field, value) {
+    try {
+      onChange(stringifyRequest({ ...data, [field]: value }, 'Configuration', 2), {
+        settingsOnly: true,
+      })
+    } catch {
+      setError('Check numeric values and nesting in the JSON configuration.')
+    }
+  }
   return (
     <fieldset disabled={disabled} className="config-fields">
+      {error && <p role="alert">{error}</p>}
       <label>
         Name
         <input value={data.name ?? ''} onChange={(e) => update('name', e.target.value)} />
@@ -53,7 +66,7 @@ export function MockSettings({ config, onChange, disabled }) {
       {[
         ['statusCode', 'HTTP status', 200, 200, 599],
         ['delayMs', 'Delay (ms)', 0, 0, 5000],
-        ...('example' in data ? [] : [['count', 'Records', 1, 1, 100]]),
+        ...('example' in data ? [] : [['count', 'Records', 1, 1, MOCK_ROWS]]),
       ].map(([field, label, fallback, min, max]) => (
         <label key={field}>
           {label}

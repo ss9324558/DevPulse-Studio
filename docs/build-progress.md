@@ -63,3 +63,9 @@ The [judge demo](../README.md#suggested-three-minute-judge-demo) is a proposed r
 - Check 360, 600, 899, 900, 1199, 1200 and 1440 px widths in a browser. Check keyboard-only operation, dialog focus, screen reader announcements, reduced motion, high contrast, 200% zoom and print preview. Test long paths, horizontally scrolled JSON, large inputs and slow requests.
 - Have five developers try the comparison, fix and mock flow independently. Record task completion, errors and time. Targets are at least four unaided completions, identifying a break within 15 seconds and registering a sample mock within 60 seconds. Screen for critical accessibility defects before claiming readiness.
 - The Node benchmarks exclude browser rendering. Browser and participant targets remain unmeasured.
+
+## Code organization and validation
+
+The [developer guide](./developer-guide.md) traces each feature to its source and tests. The endpoint registry delegates schema compilation, payload generation and validation to a separate contract module. Flat validation reports omitted diagnostics and actual array counts. The workspace reducer protects secondary notes and retains completed results when a transfer fails.
+
+Import scanning now uses the Babel parser and a directory index. Importer groups, pull request lists and the changed-file picker share pagination. The UI preserves the last valid graph after a failed import and identifies it as the previous map. See [verification evidence](../codex_evidence.md).
