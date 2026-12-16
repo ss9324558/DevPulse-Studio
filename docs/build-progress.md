@@ -69,3 +69,7 @@ The [judge demo](../README.md#suggested-three-minute-judge-demo) is a proposed r
 The [developer guide](./developer-guide.md) traces each feature to its source and tests. The endpoint registry delegates schema compilation, payload generation and validation to a separate contract module. Flat validation reports omitted diagnostics and actual array counts. The workspace reducer protects secondary notes and retains completed results when a transfer fails.
 
 Import scanning now uses the Babel parser and a directory index. Importer groups, pull request lists and the changed-file picker share pagination. The UI preserves the last valid graph after a failed import and identifies it as the previous map. See [verification evidence](../codex_evidence.md).
+
+## Field-level impact and competition review
+
+API Compatibility now maps changed JSON paths to possible reads in browser-local JavaScript and TypeScript source. The built-in checkout and receipt example produces three references in two files. The report exports locations. The [submission review](./competition-readiness.md) separates observed project checks from participant-specific details and includes draft presentation copy.

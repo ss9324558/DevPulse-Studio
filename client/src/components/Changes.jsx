@@ -14,7 +14,30 @@ const advice = {
     'Use more examples to confirm whether previously observed types still occur.',
   'Field added': 'Usually compatible. Check whether any client rejects unknown fields.',
 }
-export function Changes({ rows, validation }) {
+function Locations({ field }) {
+  if (!field) return null
+  if (!field.count) return <small className="location">No static match</small>
+  const locations = field.sites.map(({ file, line, column }, i) => (
+    <code key={i} className="location">
+      {file}:{line}:{column}
+    </code>
+  ))
+  return (
+    <>
+      {locations.slice(0, 2)}
+      {field.count > 2 && (
+        <details>
+          <summary>{field.count} reads in total</summary>
+          {locations.slice(2)}
+          {field.count > locations.length && (
+            <small>First {locations.length} locations shown.</small>
+          )}
+        </details>
+      )}
+    </>
+  )
+}
+export function Changes({ rows, validation, byPath }) {
   const transition = validation ? 'Expected → Actual' : 'Previous → Proposed'
   if (!rows.length) return null
   return (
@@ -32,8 +55,9 @@ export function Changes({ rows, validation }) {
             <tr key={index + path + (reason || '')}>
               <td data-label="Field">
                 <code>{path}</code>
+                <Locations field={byPath?.get(path)} />
                 {reason && (
-                  <details>
+                  <details open={!!byPath?.get(path)?.count}>
                     <summary>{reason}</summary>
                     {advice[reason]}
                   </details>

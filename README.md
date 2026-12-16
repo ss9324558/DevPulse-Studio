@@ -1,10 +1,10 @@
 # DevPulse Studio
 
-**Will this API change break the frontend?** DevPulse Studio helps developers answer that question before merging a pull request. Compare two JSON responses, see which fields changed, and turn the previous response into a runnable regression test and a temporary mock endpoint.
+**Will this API change break the frontend?** DevPulse Studio helps developers answer that question before merging a pull request. Compare two JSON responses, trace changed fields to frontend code, and turn the previous response into a runnable regression test and a temporary mock endpoint.
 
 Built with Codex for the GeeksforGeeks Build with Codex project. The sample walkthrough runs locally without AI credentials or a GitHub account.
 
-[Judge walkthrough](#try-the-comparison-workflow) · [How we used Codex](#how-we-used-codex) · [Verification results](#verification) · [Build evidence](./codex_evidence.md)
+[Judge walkthrough](#try-the-comparison-workflow) · [How we used Codex](#how-we-used-codex) · [Verification results](#verification) · [Build evidence](./codex_evidence.md) · [Submission checklist](./docs/competition-readiness.md)
 
 ## The problem in one response
 
@@ -41,14 +41,28 @@ The default configuration uses deterministic mock analysis. After dependencies a
 
 In **API Compatibility**, choose **Try sample comparison**. Expect **3 potential breaks and 2 additions**. Filter by **Potential break**, search for `user.id` and expand **Type changed**. The checkout expects a number and now receives a string. Expand **Inferred baseline schema** to see which fields the previous response supplied. Download the JSON Schema or Markdown report for review.
 
-### 2. Reproduce it with a mock
+### 2. Trace the affected frontend code
+
+Clear the search and choose **All** → **Trace sample fields** → **Referenced only**. The two example files are available under **View sample source files**. The scanner parses the examples on demand.
+
+| Field          | Location            | What to check                                                   |
+| -------------- | ------------------- | --------------------------------------------------------------- |
+| `$.user.id`    | `Checkout.tsx:3:30` | Strict equality with 101 stops matching a string ID.            |
+| `$.user.name`  | `Checkout.tsx:4:37` | The returning customer heading relies on the old name.          |
+| `$.user.email` | `Receipt.ts:2:11`   | Destructuring the missing email leaves the recipient undefined. |
+
+For your own comparison, open **Scan your code locally**, choose JS, JSX, TS or TSX files or paste a snippet, and select **Analyze field impact**. The response variable is the expression that represents the JSON root. For `res.data.user.id`, enter `res.data`. Review the suggested changes and download the Markdown report to share filenames and locations. It omits source text.
+
+The scanner handles common aliases, destructuring, optional access, literal keys, numeric indexes and several array callbacks. Dynamic keys, shared variable names and data passed across functions can cause missed or unrelated matches. Verify each caller. A missing match cannot establish safety.
+
+### 3. Reproduce it with a mock
 
 Choose **Mock previous response** → **Use response shape** → **Register endpoint**. Registration sends the baseline field names with placeholder values.
 
 - Choose **Call endpoint**, then **Validate contract**. The generated placeholder response should show **Contract passed**.
 - Choose **Use proposed response**. This fills the editor locally. Review the original values and choose **Validate contract** to send them to the server. **Contract mismatches found** identifies the three affected paths.
 
-### 3. Prove the fix with a test
+### 4. Prove the fix with a test
 
 Return to **API Compatibility** and choose **Download regression test**. Choose **Edit responses**, copy **Proposed response** and save it as `response.json` beside `compatibility.test.mjs`. Run this command in that directory.
 
@@ -77,7 +91,7 @@ The first run should fail. Choose **Show compatible revision**. The comparison n
 | Time      | What to show                                                                                                                         |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | 0–20 s    | Start with the checkout reading a numeric ID from an HTTP 200 response.                                                              |
-| 20–45 s   | Run the sample and inspect `$.user.id`, `$.user.name` and `$.user.email`.                                                            |
+| 20–45 s   | Run the comparison, choose **Trace sample fields** and show the three locations in checkout and receipt code.                        |
 | 45–70 s   | Download the Node test and show the failing check against a prepared `response.json`.                                                |
 | 70–95 s   | Show the compatible revision and rerun the test with the fixed fixture.                                                              |
 | 95–120 s  | Choose **Clear** → **Try sample comparison** to restore the breaking proposal. Register the baseline mock and validate the proposal. |
@@ -119,10 +133,10 @@ We used those cases to build a shared comparison engine for the React client, Ex
 
 | Run from the repository root      | Recorded local result                                                                                                                  |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run verify`                  | 197 tests passed across 13 files, including 50 synthetic response pairs. Vite built 61 modules.                                        |
+| `npm run verify`                  | 207 tests passed across 14 files, including 50 synthetic response pairs. Vite built 68 modules.                                        |
 | `npm run benchmark:compatibility` | Two 1 MiB inputs with 12,000 orders each. Both planted changes were detected in all 10 runs. Median Node processing time was 75.38 ms. |
 | `npm run benchmark:mock`          | 3,600 in-process calls across 36 workload combinations. Every hit count matched.                                                       |
-| `npm run codegraph`               | 48 application nodes, 99 local imports and zero unresolved imports.                                                                    |
+| `npm run codegraph`               | 51 application nodes, 104 local imports and zero unresolved imports.                                                                   |
 | `npm run format:check`            | Prettier formatting passed.                                                                                                            |
 
 The benchmarks measure local computation. We exercised the production client in jsdom with Express and simulated GitHub responses. Real-browser rendering, PDF layout, live GitHub calls, TCP transport and developer time savings remain unverified. The [build log](./codex_evidence.md) records the checks and environment limits.
@@ -132,6 +146,7 @@ For the optional TCP check on a machine that allows local listeners, run `DEVPUL
 ## Scope and data handling
 
 - **Comparison** runs in the browser for inputs up to 1 MiB each. Fields seen in every baseline object at a path are treated as required. One example can overstate required fields. Empty arrays leave item types uncertain. The check ignores array order, length and scalar value changes.
+- **Field impact** reads up to 50 sources locally, 256 KiB each and 2 MiB in total. It checks the listed changes and retains up to 20 locations per field. Editing the comparison clears selected sources.
 - **API Mocker** transfers field names and placeholder values from the comparison. Registration and validation each accept up to 100 KiB. Temporary endpoints live in server memory for 30 minutes or until deletion or restart.
 - **Analysis** uses deterministic rules and templates for Code Auditor, Log Analyzer, README Generator and Resume Matcher. Live Gemini and Groq adapters are unavailable. The diagram preview supports a limited Mermaid flowchart subset.
 

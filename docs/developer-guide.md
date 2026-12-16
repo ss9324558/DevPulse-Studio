@@ -12,6 +12,12 @@ Start with the feature you want to change. Run workspace commands from the repos
 | Analysis tools     | [AnalysisPanel.jsx](../client/src/modules/AnalysisPanel.jsx)                                                   | [Request cancellation](../client/src/hooks/useAnalyze.js), [draft reducer](../client/src/context/workspace.js), [demo analyzers](../server/src/services/mockAi.js)     | [workspace.test.js](../server/tests/workspace.test.js), [modules.test.js](../server/tests/modules.test.js) |
 | Public GitHub data | [RepoPanel.jsx](../client/src/modules/RepoPanel.jsx), [PullRequest.jsx](../client/src/modules/PullRequest.jsx) | [GitHub service](../server/src/services/githubService.js)                                                                                                              | [github.test.js](../server/tests/github.test.js)                                                           |
 
+## Trace a field to frontend code
+
+[FieldImpact.jsx](../client/src/components/FieldImpact.jsx) reads selected files and an optional snippet. A request counter prevents a delayed file read from repopulating a cleared result. The scanner imports [parseSource.js](../shared/parseSource.js), the same parser used for repository import maps.
+
+[The field analyzer](../client/src/services/fieldImpact.js) indexes changed paths in a map. It visits each parsed file once and maintains a stack of scopes to resolve local aliases. For `const account = response.user`, the read `account.id` maps to `$.user.id`. A callback on `response.orders.map` binds its first parameter to `$.orders[*]`. This is a static approximation. It does not follow values across modules or prove endpoint identity. See [the regression tests](../server/tests/fieldImpact.test.js) for edge cases and export privacy.
+
 ## Rules worth preserving
 
 ### Compare every record

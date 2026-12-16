@@ -33,6 +33,67 @@ const result = {
 }
 
 describe('developer workspace UI', () => {
+  it('traces the sample locally, filters matched sites and clears them on revision', async () => {
+    health.mockRejectedValue(new Error('offline'))
+    render(<App />)
+    click('Try sample comparison')
+    click('Trace sample fields')
+    await screen.findByText('3 changed paths referenced')
+    expect(screen.getByText(/^Checkout.tsx:3:/)).toBeTruthy()
+    expect(screen.getByText(/^Receipt.ts:2:/)).toBeTruthy()
+    click('Referenced only')
+    expect(screen.getByText('Showing 3 of 5 listed changes')).toBeTruthy()
+    click('All')
+    click('Added · 2')
+    expect(screen.queryByText(/^Receipt.ts:2:/)).toBeNull()
+    click('Show compatible revision')
+    expect(screen.queryByText('3 changed paths referenced')).toBeNull()
+    expect(api).not.toHaveBeenCalled()
+    expect(analyze).not.toHaveBeenCalled()
+  })
+  it('combines a pasted snippet and selected file and invalidates results on input changes', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    render(<App />)
+    click('Try sample comparison')
+    fireEvent.click(screen.getByText('Scan your code locally'))
+    const root = screen.getByLabelText('Response variable or path')
+    fireEvent.change(root, { target: { value: 'result.data' } })
+    const input = screen.getByLabelText('JavaScript or TypeScript files')
+    fireEvent.change(input, {
+      target: {
+        files: [{ size: 48, name: 'user.js', text: async () => 'result.data.user.email' }],
+      },
+    })
+    fireEvent.change(screen.getByLabelText('Or paste a snippet'), {
+      target: { value: 'result.data.user.name' },
+    })
+    click('Analyze field impact')
+    await screen.findByText('2 changed paths referenced')
+    expect(screen.getByText('user.js:1:18')).toBeTruthy()
+    expect(screen.getByText('Snippet.tsx:1:18')).toBeTruthy()
+    fireEvent.change(root, { target: { value: 'other' } })
+    expect(screen.queryByText('user.js:1:18')).toBeNull()
+    fireEvent.change(input, { target: { files: [{ name: 'large.ts', size: 262145 }] } })
+    click('Analyze field impact')
+    expect((await screen.findByRole('alert')).textContent).toContain('256 KiB')
+    expect(api).not.toHaveBeenCalled()
+  })
+  it('ignores a delayed source file after the selection is cleared', async () => {
+    health.mockResolvedValue({ mockMode: true })
+    const pending = Promise.withResolvers()
+    render(<App />)
+    click('Try sample comparison')
+    fireEvent.click(screen.getByText('Scan your code locally'))
+    fireEvent.change(screen.getByLabelText('JavaScript or TypeScript files'), {
+      target: { files: [{ name: 'old.js', size: 32, text: () => pending.promise }] },
+    })
+    click('Analyze field impact')
+    click('Clear sources')
+    pending.resolve('response.user.name')
+    await screen.findAllByText('Mock mode')
+    expect(screen.queryByText(/^old.js:/)).toBeNull()
+  })
+
   it('ignores a repository response when the URL changes during a read', async () => {
     health.mockResolvedValue({ mockMode: true })
     const pending = Promise.withResolvers()

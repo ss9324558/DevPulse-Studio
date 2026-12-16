@@ -1,4 +1,4 @@
-import { parse } from '@babel/parser'
+import { parseSource } from '../shared/parseSource.js'
 import { posix } from 'node:path'
 
 const extensions = ['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.mts', '.cts']
@@ -7,15 +7,7 @@ const suffixes = ['', ...extensions, ...extensions.map((extension) => '/index' +
 // Parse source as data. Strings in examples, generated test templates and
 // comments must not create dependency edges in the importing application.
 export function importsOf(file, source) {
-  const plugins = []
-  if (/\.[cm]?tsx?$/.test(file)) plugins.push(['typescript', { dts: /\.d\.[cm]?ts$/.test(file) }])
-  if (!/\.[cm]?ts$/.test(file)) plugins.push('jsx')
-  const { program } = parse(source, {
-    sourceType: 'unambiguous',
-    plugins,
-    attachComment: false,
-    createImportExpressions: true,
-  })
+  const program = parseSource(file, source)
   const specifiers = new Set()
   const stack = [program]
   while (stack.length) {

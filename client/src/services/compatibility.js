@@ -50,7 +50,36 @@ export function jsonSchema(node) {
   return schema
 }
 
-export function compatibilityReport({ changes, totals, truncated }) {
+// Source code and response values are excluded from the exported report.
+// Indent JSON-escaped names so arbitrary filenames cannot introduce Markdown.
+function fieldReport(impact) {
+  if (!impact) return []
+  const lines = [
+    '',
+    '## Potential field references',
+    '',
+    (impact.sample ? 'Sample code. ' : '') +
+      impact.scanned +
+      ' files scanned. ' +
+      impact.reads +
+      ' possible reads in ' +
+      impact.matchedFiles +
+      ' files.',
+    'Verify each caller. Dynamic access and cross-function data flow can be missed.',
+    '',
+    '    Response root ' + JSON.stringify(impact.root),
+  ]
+  for (const field of impact.byPath.values()) {
+    lines.push('    ' + JSON.stringify(field.path) + ' · ' + field.count + ' reads')
+    for (const { file, line, column } of field.sites)
+      lines.push('      ' + JSON.stringify(file) + ':' + line + ':' + column)
+    if (field.count > field.sites.length) lines.push('      Additional locations omitted.')
+  }
+  for (const { file, line } of impact.skipped)
+    lines.push('    Skipped ' + JSON.stringify(file) + (line ? ' at line ' + line : ''))
+  return lines
+}
+export function compatibilityReport({ changes, totals, truncated }, impact) {
   const summary = `${totals.breaking} potentially breaking, ${totals.review} for review, ${totals.added} added.`
   const rows = changes.map(
     ({ path, reason, before, after }) =>
@@ -63,6 +92,7 @@ export function compatibilityReport({ changes, totals, truncated }) {
     'Required fields appeared in every baseline object at that path.',
     '',
     ...rows,
+    ...fieldReport(impact),
     truncated ? '\nShowing the first ' + MAX_CHANGES + ' changes by impact.' : '',
   ].join('\n')
 }

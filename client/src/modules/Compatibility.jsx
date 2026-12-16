@@ -11,6 +11,7 @@ import { Download, Icon } from '../components/Controls.jsx'
 import { JsonEditor } from '../components/JsonEditor.jsx'
 import { Changes, impacts } from '../components/Changes.jsx'
 
+import { FieldImpact } from '../components/FieldImpact.jsx'
 import { MAX_CHANGES } from '../../../shared/contracts.js'
 
 const definition = modules['api-compare']
@@ -18,7 +19,13 @@ const revision = JSON.parse(definition.secondarySample)
 revision.user = { ...JSON.parse(definition.sample).user, fullName: revision.user.fullName }
 const fixed = JSON.stringify(revision, null, 2)
 
-function Report({ result, prepareMock, revise, edit, expanded }) {
+function Report({ result, prepareMock, revise, edit, expanded, demo }) {
+  const [impact, setImpact] = useState(null)
+  const [onlyReferenced, setOnlyReferenced] = useState(false)
+  function updateImpact(next) {
+    setImpact(next)
+    setOnlyReferenced(false)
+  }
   const [filter, setFilter] = useState('')
   const [search, setSearch] = useState('')
   const [schema, setSchema] = useState(false)
@@ -26,7 +33,10 @@ function Report({ result, prepareMock, revise, edit, expanded }) {
   React.useEffect(() => heading.current.focus(), [result])
   const query = search.trim().toLowerCase()
   const rows = result.changes.filter(
-    (row) => (!filter || row.impact === filter) && row.path.toLowerCase().includes(query),
+    (row) =>
+      (!onlyReferenced || impact?.byPath.get(row.path)?.count) &&
+      (!filter || row.impact === filter) &&
+      row.path.toLowerCase().includes(query),
   )
   const serialize = () => JSON.stringify(jsonSchema(result.baseline), null, 2)
   const status = result.totals.breaking ? 'breaking' : result.totals.review ? 'review' : 'added'
@@ -53,7 +63,14 @@ function Report({ result, prepareMock, revise, edit, expanded }) {
       </div>
       <div className="split">
         <div className="actions">
-          <button className="no-print" aria-pressed={!filter} onClick={() => setFilter('')}>
+          <button
+            className="no-print"
+            aria-pressed={!filter && !onlyReferenced}
+            onClick={() => {
+              setFilter('')
+              setOnlyReferenced(false)
+            }}
+          >
             All
           </button>
           {Object.entries(impacts).map(([key, label]) => (
@@ -66,6 +83,15 @@ function Report({ result, prepareMock, revise, edit, expanded }) {
               {label} · {result.totals[key]}
             </button>
           ))}
+          {!!impact?.scanned && (
+            <button
+              className="no-print"
+              aria-pressed={onlyReferenced}
+              onClick={() => setOnlyReferenced(!onlyReferenced)}
+            >
+              Referenced only
+            </button>
+          )}
         </div>
         <input
           type="search"
@@ -81,12 +107,15 @@ function Report({ result, prepareMock, revise, edit, expanded }) {
           Totals cover all changes. Search and filters cover the first {MAX_CHANGES} by impact.
         </p>
       )}
-      {(filter || search) && (
+      {(filter || search || onlyReferenced) && (
         <small role="status">
           Showing {rows.length} of {result.changes.length} listed changes
         </small>
       )}
-      <Changes rows={rows} />
+      {result.changes.some((change) => change.path !== '$') && (
+        <FieldImpact demo={demo} changes={result.changes} impact={impact} onResult={updateImpact} />
+      )}
+      <Changes rows={rows} byPath={impact?.scanned ? impact.byPath : undefined} />
       {!rows.length && (
         <p>
           {result.changes.length
@@ -111,7 +140,7 @@ function Report({ result, prepareMock, revise, edit, expanded }) {
         <Download
           filename="compatibility.md"
           type="text/markdown"
-          content={() => compatibilityReport(result)}
+          content={() => compatibilityReport(result, impact)}
         >
           Download report
         </Download>
@@ -120,7 +149,8 @@ function Report({ result, prepareMock, revise, edit, expanded }) {
       <p className="no-print">
         Save the proposed JSON as <code>response.json</code> beside the test and run{' '}
         <code>node --test compatibility.test.mjs</code>. Test and report exports include field names
-        but omit original scalar values.
+        but omit original scalar values. After a field scan, the report includes filenames and
+        locations.
       </p>
       <details className="no-print" onToggle={(event) => setSchema(event.currentTarget.open)}>
         <summary>Inferred baseline schema</summary>
@@ -222,6 +252,7 @@ export function Compatibility({ onMock }) {
       {result && (
         <Report
           key={comparison}
+          demo={demo}
           result={result}
           prepareMock={prepareMock}
           expanded={expanded}
